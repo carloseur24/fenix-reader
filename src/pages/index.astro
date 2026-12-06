@@ -1,0 +1,12 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import Library from '../components/library/Library.tsx';
+import PreferencesButton from '../components/preferences/PreferencesButton.tsx';
+---
+
+<AppShell titleKey="meta.shelfTitle" section="Shelf">
+  <Fragment slot="head">
+    <PreferencesButton client:only="react" />
+  </Fragment>
+  <Library client:only="react" />
+</AppShell>
