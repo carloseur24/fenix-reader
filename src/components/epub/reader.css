@@ -1,0 +1,833 @@
+/* ==========================================================================
+   EPUB reader — scoped to the reader island
+   Chrome uses the app tokens; the rendition document gets its own injected
+   stylesheet (src/lib/epub/fonts.ts) because iframes do not inherit these.
+   ========================================================================== */
+
+.rr-epub {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+/*
+ * Reading progress hairline: 2px, pinned to the top edge of the reading
+ * surface. It is painted, never laid out — absolute + pointer-events:none means
+ * it adds no height and cannot steal a tap. Width is the reader's existing
+ * percent (0–1) passed down as `--rr-progress`. Gold is allowed here because it
+ * is a non-text mark; the dock still announces the percentage in words.
+ */
+.rr-epub::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: calc(var(--rr-progress, 0) * 100%);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/*
+ * No desktop framed height: on the reading route the shell's flex chain
+ * (`global.css` `.app--reader` → `.reader-stage` → `.rr-epub`) gives the book
+ * the whole pane. A fixed clamp() here is what used to paint a 655 × 660 card
+ * in the middle of a desktop window.
+ */
+
+/* Reader bar -------------------------------------------------------------- */
+
+.rr-epub__bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+}
+
+.rr-epub__tool {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-epub__tool:hover:not(:disabled) {
+  border-color: var(--rule);
+  color: var(--ink);
+}
+
+.rr-epub__tool:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.rr-epub__title {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  text-align: center;
+}
+
+.rr-epub__book {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rr-epub__chapter {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rr-epub__controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rr-epub__nav {
+  min-width: 28px;
+  padding: 0 4px;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+}
+
+.rr-epub__percent {
+  min-width: 34px;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+/* Dock-only controls. The phone header already has back and settings, and its
+   bar stays off-canvas, so these two never appear there. */
+.rr-epub__home,
+.rr-epub__settings {
+  display: none;
+}
+
+/* Rendition --------------------------------------------------------------- */
+
+.rr-epub__viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+/*
+ * The stage around the iframe is also a swipe surface. In horizontal mode the
+ * browser keeps vertical pans and leaves sideways movement to the pointer
+ * handlers; vertical mode keeps native scrolling untouched. The iframe body
+ * gets the matching rule from JS (applySwipeSurface) because CSS here cannot
+ * reach inside the section document.
+ */
+.rr-epub__viewport[data-rr-swipe-mode='fixed'][data-rr-direction='horizontal'] {
+  touch-action: pan-y pinch-zoom;
+}
+
+.rr-epub__viewport[data-rr-swipe-mode='fixed'][data-rr-direction='vertical'] {
+  touch-action: pan-x pinch-zoom;
+}
+
+.rr-epub__viewer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 0;
+}
+
+.rr-epub[data-margin='narrow'] .rr-epub__viewer {
+  left: 2.5%;
+  right: 2.5%;
+}
+
+.rr-epub[data-margin='medium'] .rr-epub__viewer {
+  left: 5%;
+  right: 5%;
+}
+
+.rr-epub[data-margin='wide'] .rr-epub__viewer {
+  left: 9%;
+  right: 9%;
+}
+
+.rr-epub__viewer iframe {
+  border: 0;
+}
+
+/* Desktop page arrows ----------------------------------------------------- */
+
+/*
+ * Overlay arrows exist only on a wide pointer screen. They are absent in
+ * vertical mode (rendered conditionally) and at the start/end of the book.
+ * Hidden until hover/focus so they never cover the text while reading.
+ */
+.rr-epub__arrow {
+  display: none;
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    opacity var(--dur-fast, 120ms) var(--ease-out, ease),
+    color var(--dur-fast, 120ms) var(--ease-out, ease),
+    border-color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+
+.rr-epub__arrow--prev {
+  left: 10px;
+}
+
+.rr-epub__arrow--next {
+  right: 10px;
+}
+
+.rr-epub__arrow:hover,
+.rr-epub__arrow:focus-visible {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+@media (min-width: 1024px) {
+  .rr-epub__arrow {
+    display: flex;
+  }
+
+  .rr-epub__viewport:hover .rr-epub__arrow,
+  .rr-epub__arrow:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* View controls (portalled into the reading settings sheet) ---------------- */
+
+.rr-epub__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.rr-epub__spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 999px;
+  animation: rr-epub-spin 900ms linear infinite;
+}
+
+@keyframes rr-epub-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A single damaged page must not hide the book --------------------------- */
+
+.rr-epub__fault {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  overflow-y: auto;
+  padding: clamp(24px, 6vw, 48px);
+  background: var(--paper);
+}
+
+.rr-epub__fault--notice {
+  background: var(--paper-sunk);
+}
+
+.rr-epub__fault-title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.rr-epub__fault-detail {
+  max-width: 46ch;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rr-epub__fault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.rr-epub__fault-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-epub__fault-action:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Contents drawer --------------------------------------------------------- */
+
+.rr-toc {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+}
+
+.rr-toc__scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(4, 11, 26, 0.36);
+  cursor: pointer;
+}
+
+.rr-toc__panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, 86%);
+  height: 100%;
+  border-right: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  box-shadow: 10px 0 32px rgba(4, 11, 26, 0.16);
+  animation: rr-toc-in var(--dur-slow) var(--ease-out);
+}
+
+@keyframes rr-toc-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.rr-toc__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.rr-toc__heading {
+  min-width: 0;
+}
+
+.rr-toc__kicker {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+}
+
+.rr-toc__title {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rr-toc__close {
+  appearance: none;
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-toc__close:hover {
+  color: var(--ink);
+}
+
+.rr-toc__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) 0 var(--space-6);
+}
+
+.rr-toc__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-toc__item {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: 9px var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rr-toc__item:hover {
+  background: var(--paper-sunk);
+}
+
+.rr-toc__item[aria-current='location'] {
+  background: var(--paper-sunk);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rr-toc__empty {
+  padding: var(--space-5) var(--space-4);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Empty / missing / broken states ---------------------------------------- */
+
+.rr-reader-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: clamp(280px, 45dvh, 440px);
+  padding: clamp(24px, 6vw, 56px);
+  border: var(--hairline) dashed var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+}
+
+.rr-reader-state__spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 999px;
+  animation: rr-epub-spin 900ms linear infinite;
+}
+
+.rr-reader-state__kicker {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+}
+
+.rr-reader-state__title {
+  max-width: 24ch;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.18;
+}
+
+.rr-reader-state__body {
+  max-width: 52ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.rr-reader-state__body p {
+  margin: 0;
+}
+
+.rr-reader-state__body p + p {
+  margin-top: var(--space-2);
+}
+
+.rr-reader-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.rr-reader-state__action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-reader-state__action:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Highlights ------------------------------------------------------------- */
+
+/*
+ * Phase 9 paints highlights inside the rendition iframe, where this sheet
+ * cannot reach. The effective copy is generated per theme in
+ * `src/lib/epub/fonts.ts` (`applyReaderPalette`); keep the two in sync. This
+ * rule covers any future non-iframe use of `.rr-hl`.
+ */
+.rr-hl {
+  mix-blend-mode: multiply;
+}
+
+html[data-theme='night'] .rr-hl {
+  mix-blend-mode: screen;
+}
+
+/* Responsive and motion --------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .rr-epub__bar {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .rr-epub__book {
+    display: none;
+  }
+
+  .rr-epub__chapter {
+    font-size: 13px;
+  }
+
+  .rr-epub__percent {
+    min-width: 30px;
+    font-size: 9px;
+  }
+
+  .rr-epub__nav {
+    min-width: 26px;
+    font-size: 18px;
+  }
+
+  .rr-toc__panel {
+    width: min(320px, 92%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-epub__spinner,
+  .rr-reader-state__spinner {
+    animation: none;
+    border-top-color: var(--accent);
+  }
+
+  .rr-toc__panel {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route on a desktop: full-bleed page, one floating dock
+   --------------------------------------------------------------------------
+   The bar leaves the flow. At rest it is 50 % opacity so it reads as faint
+   chrome over the paper; hover or keyboard focus inside raises it to 100 %.
+   `opacity` only — never `pointer-events: none` — so every control stays
+   reachable by pointer and by keyboard. Space is reserved under the dock so
+   it can never cover the last line of the page.
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1024px) {
+  .app--reader .rr-epub {
+    /* Fixed breathing room above the page, independent of the book's own
+       margins. 24–40px keeps the first line off the browser chrome without
+       eating the reading column on short windows. */
+    --rr-read-top-gap: clamp(24px, 3.5vh, 40px);
+
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    isolation: auto;
+  }
+
+  .app--reader .rr-epub__viewport {
+    padding-bottom: 72px;
+  }
+
+  /* The viewer is absolutely positioned, so it needs the reservation too:
+     padding on the stage would not move an `inset: 0` child. */
+  .app--reader .rr-epub__viewer {
+    top: var(--rr-read-top-gap);
+    bottom: 72px;
+  }
+
+  /*
+   * Scrolled books have no page boundary: a line cut by the top edge used to
+   * be sliced in half right under the browser chrome. The paper band stays
+   * solid for the reserved gap and then dissolves, so a clipped line fades
+   * out instead of presenting a hard cut. Paginated (horizontal) books are
+   * untouched — their columns already carry their own top padding.
+   */
+  .app--reader .rr-epub__viewport[data-rr-swipe-flow='vertical']::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 1;
+    height: calc(var(--rr-read-top-gap) + 28px);
+    background: linear-gradient(
+      to bottom,
+      var(--paper) 0,
+      var(--paper) var(--rr-read-top-gap),
+      transparent 100%
+    );
+    pointer-events: none;
+  }
+
+  .app--reader .rr-epub__bar {
+    position: fixed;
+    /* Centred over the reading pane, not the window: the rail is not
+       part of the book, and a window-centred dock crosses onto it at 1024px. */
+    left: calc((100vw - var(--rail-width, 0px)) / 2);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 60;
+    width: min(560px, calc(100vw - var(--rail-width, 0px) - 96px));
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    gap: var(--space-2);
+    padding: 6px 8px;
+    opacity: 0.5;
+    transition: opacity var(--dur-fast) var(--ease-out);
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    backdrop-filter: blur(10px);
+    border: var(--hairline) solid var(--rule);
+    border-radius: 0; /* brand: radius is 0 */
+    box-shadow: 0 6px 24px rgb(7 24 54 / 10%);
+  }
+
+  .app--reader .rr-epub__bar:hover,
+  .app--reader .rr-epub__bar:focus-within {
+    opacity: 1;
+  }
+
+  .app--reader .rr-epub__home,
+  .app--reader .rr-epub__settings {
+    display: inline-flex;
+  }
+
+  .app--reader .rr-epub__home {
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  /* The book title is redundant: the dock is the whole chrome now. */
+  .app--reader .rr-epub__book {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app--reader .rr-epub__bar {
+      transition: none;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route on a phone: the reader owns the box, the toolbar is a sheet
+   --------------------------------------------------------------------------
+   `.app--reader` is only on /read/*. The bar leaves normal flow (fixed), so
+   the viewport gets the whole stage. It is revealed by the shell's settings
+   button through `html.reader-settings-open`. No React markup is moved: the
+   island keeps ownership of every control.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  .app--reader .rr-epub {
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    isolation: auto;
+  }
+
+  .app--reader .rr-epub__bar {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    z-index: 62;
+    max-height: 56dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 8px;
+    border: var(--hairline) solid var(--rule);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: var(--shadow-sheet);
+    pointer-events: none;
+    transform: translateY(calc(100% + 24px));
+    visibility: hidden;
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s linear var(--dur-slow);
+  }
+
+  .reader-settings-open .app--reader .rr-epub__bar {
+    pointer-events: auto;
+    transform: translateY(0);
+    visibility: visible;
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s;
+  }
+
+  /* The sheet entry already names the chapter; keep the bar to controls. */
+  .app--reader .rr-epub__book {
+    display: none;
+  }
+
+  .app--reader .rr-epub__chapter {
+    font-size: 13px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app--reader .rr-epub__bar,
+    .reader-settings-open .app--reader .rr-epub__bar {
+      transition: none;
+    }
+  }
+}
+
