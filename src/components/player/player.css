@@ -1,0 +1,408 @@
+/* ==========================================================================
+   Global music bar + Listen pane
+   --------------------------------------------------------------------------
+   The bar is deliberately in normal flow: `.reader-stage` is a grid, so this
+   block reserves its own height and never covers the reader's last line. No
+   `position: fixed`, no sticky overlay, no gradient scrim over text.
+
+   On mobile the study sheet is a fixed 100dvh layer above the reader stage, so
+   the composer lives in that sheet and the bar below it can never overlap it.
+   ========================================================================== */
+
+.player-bar {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+  font-family: var(--font-sans);
+}
+
+.player-bar__audio {
+  display: none;
+}
+
+.player-bar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.player-bar__main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.player-bar__play {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.player-bar__play:hover {
+  background: var(--accent);
+}
+
+.player-bar__icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.player-bar__icon:hover {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+/* One icon, two directions: the previous side reuses NextIcon mirrored. */
+.player-bar__icon--previous svg {
+  transform: rotate(180deg);
+}
+
+.player-bar__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.player-bar__title {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-bar__sub {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.player-bar__volume {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-soft);
+}
+
+.player-bar__volume input[type='range'] {
+  width: 84px;
+  accent-color: var(--accent-text);
+  cursor: pointer;
+}
+
+.player-bar__volume input[type='range']:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.player-bar__empty {
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.player-bar__empty--alert {
+  color: var(--accent-text);
+}
+
+.player-bar__link {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.player-bar__notice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.player-bar__notice--alert {
+  color: var(--accent-text);
+}
+
+.player-bar__dismiss {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   Listen pane (study view)
+   --------------------------------------------------------------------------
+   This pane is inside `.study-shell__view`, which owns the only scrollbar.
+   It must never set `height` or `overflow`, only the spacing/surface scale. */
+
+.listen {
+  display: grid;
+  gap: var(--study-space-5);
+  min-width: 0;
+  font-family: var(--font-sans);
+}
+
+.listen__head {
+  display: grid;
+  gap: var(--study-space-1);
+  min-width: 0;
+}
+
+.listen__title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.listen__chapter {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listen__status {
+  padding-left: var(--study-space-3);
+  border-left: var(--hairline-strong) solid var(--rule);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.listen__status--alert {
+  border-left-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.listen__hint {
+  max-width: 52ch;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.listen__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-2);
+}
+
+.listen__play {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--study-space-2);
+  padding: var(--study-space-3) var(--study-space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.listen__play:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.listen__read {
+  padding: var(--study-space-3) var(--study-space-4);
+  border: var(--hairline) solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.listen__read:hover:not(:disabled) {
+  border-color: var(--ink-soft);
+}
+
+.listen__play:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.listen__position {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  color: var(--ink-soft);
+  font-size: var(--study-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+}
+
+.listen__progress {
+  width: 100%;
+  height: var(--study-space-1);
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.listen__progress::-webkit-progress-bar {
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.listen__progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.listen__progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.listen__field {
+  display: grid;
+  gap: var(--study-space-1);
+  min-width: 0;
+}
+
+.listen__label {
+  color: var(--ink-soft);
+  font-size: var(--study-meta-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.listen__select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--study-space-2) 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.listen__rate {
+  display: flex;
+  align-items: center;
+  gap: var(--study-space-3);
+}
+
+.listen__rate input[type='range'] {
+  flex: 1 1 auto;
+  accent-color: var(--accent-text);
+  cursor: pointer;
+}
+
+.listen__rate output {
+  min-width: 2.5rem;
+  color: var(--ink);
+  font-size: var(--study-meta);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* --------------------------------------------------------------------------
+   Narrow screens: keep the bar one line, drop the secondary metadata first
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 599px) {
+  .player-bar {
+    padding: var(--space-2);
+  }
+
+  .player-bar__sub {
+    display: none;
+  }
+
+  .player-bar__volume input[type='range'] {
+    width: 56px;
+  }
+}
+
+@media (max-width: 380px) {
+  .player-bar__volume input[type='range'] {
+    width: 40px;
+  }
+
+  .listen__controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .listen__play,
+  .listen__read {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen__play,
+  .listen__read {
+    transition: none;
+  }
+}
