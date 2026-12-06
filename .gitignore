@@ -1,0 +1,39 @@
+# Astro
+dist/
+.astro/
+.vercel/
+.netlify/
+.vite/
+
+# Dependencies
+node_modules/
+.npmrc
+
+# Logs and local overrides
+*.log
+*.local
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Test artifacts
+tests/fixtures/generated/
+tests/test-results/
+tests/report/
+/test-results/
+playwright-report/
+coverage/
+.vitest/
+
+# Downloaded/generated audio (licensing and size)
+public/music/*.mp3
+public/music/*.ogg
+public/music/*.m4a
+
+# Scratch scripts
+*.tmp.mjs
+tmp-*
+
+# Local Python venv for e2e fixture generation
+.venv/
