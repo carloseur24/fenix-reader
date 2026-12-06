@@ -1,0 +1,22 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [
+    ".astro/types.d.ts",
+    "src/**/*",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "proxy/**/*.ts",
+    "*.ts"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "tests/fixtures/generated",
+    "tests/report",
+    "tests/test-results"
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react"
+  }
+}
