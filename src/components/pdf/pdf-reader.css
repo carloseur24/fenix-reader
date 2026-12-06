@@ -1,0 +1,878 @@
+/* ==========================================================================
+   PDF reader chrome
+   --------------------------------------------------------------------------
+   Scoped entirely under .pdf-reader. The card, the bar and the type styles
+   deliberately mirror .rr-epub (the EPUB reader): same height clamp, same
+   paper-sunk bar, sans small-caps controls, serif title line, hairline rules,
+   and tokens for every colour so all three themes apply.
+
+   The page itself is a canvas: no reflow, no fake typography. Night reading is
+   an invert/dim filter on the canvas, which is the only honest option for
+   fixed layout.
+   ========================================================================== */
+
+.pdf-reader {
+  --pdf-page-gutter: 16px;
+  --pdf-sheet-shadow: 0 1px 2px rgba(4, 11, 26, 0.12), 0 10px 30px rgba(4, 11, 26, 0.1);
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: clamp(380px, calc(100dvh - 220px), 880px);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+/*
+ * Progress hairline, identical to the EPUB reader: 2px of gold at the top edge,
+ * painted rather than laid out (`position:absolute`, no flow height, no pointer
+ * events). `--rr-progress` is `page / totalPages`; the canvas and stage keep
+ * their exact sizes.
+ */
+.pdf-reader::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: calc(var(--rr-progress, 0) * 100%);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Top bar
+   -------------------------------------------------------------------------- */
+
+.pdf-bar {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+}
+
+.pdf-bar__head,
+.pdf-bar__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pdf-bar__title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pdf-bar__book {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pdf-bar__page {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-bar__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Fit is a reading decision, not a one-off tool: it gets its own row so the
+   three modes never crowd the zoom group on a 390 px sheet. */
+.pdf-bar__fit {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pdf-bar__fit-label {
+  margin-right: var(--space-1);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pdf-btn--fit {
+  min-width: auto;
+  padding: 4px 8px;
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+/* Tools use the EPUB bar's language: borderless until hover, sans small caps. */
+.pdf-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.pdf-btn:hover:not(:disabled) {
+  border-color: var(--rule);
+  color: var(--ink);
+}
+
+.pdf-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pdf-btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pdf-btn--nav {
+  min-width: 28px;
+  padding: 0 4px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+}
+
+.pdf-btn--pct {
+  min-width: 40px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+/* Dock-only controls. The phone header already has back and settings, and its
+   bar stays off-canvas, so these two never appear there. */
+.pdf-bar__back,
+.pdf-bar__settings {
+  display: none;
+}
+
+/* Jump to page ------------------------------------------------------------ */
+
+.pdf-jump {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.pdf-jump__input {
+  width: 5ch;
+  height: 30px;
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pdf-jump__input:disabled {
+  opacity: 0.45;
+}
+
+.pdf-jump__input:focus-visible {
+  border-color: var(--accent);
+}
+
+.pdf-jump__total {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* Honest limitation, stated once ----------------------------------------- */
+
+.pdf-notice {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-align: right;
+}
+
+/* --------------------------------------------------------------------------
+   Stage: the page lives in its own scroll container, so the chrome never
+   scrolls away and a zoomed page does not drag the whole document sideways.
+   -------------------------------------------------------------------------- */
+
+.pdf-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pdf-stage {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper-sunk);
+  scrollbar-gutter: stable;
+}
+
+.pdf-reader[data-dim='true'] .pdf-stage {
+  background: #0d0c0b;
+}
+
+.pdf-stage:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(var(--focus-offset) * -1 - 2px);
+}
+
+/*
+ * Claim the swipe axis before a finger lands. Without this the browser reads a
+ * horizontal drag as an overscroll/back gesture, fires pointercancel, and the
+ * page never turns. The other axis stays native so a tall page can still pan.
+ */
+.pdf-stage[data-flow='fixed'][data-direction='horizontal'] {
+  touch-action: pan-y pinch-zoom;
+}
+
+.pdf-stage[data-flow='fixed'][data-direction='vertical'] {
+  touch-action: pan-x pinch-zoom;
+}
+
+.pdf-stage[data-flow='continuous'] {
+  touch-action: auto;
+}
+
+.pdf-stage__inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: var(--pdf-page-gutter);
+}
+
+.pdf-page {
+  position: relative;
+  flex: none;
+  /* Auto margins centre the sheet on both axes and collapse to zero when the
+     page is larger than the stage, which keeps the overflow scrollable. */
+  margin: auto;
+  line-height: 0;
+  box-shadow: var(--pdf-sheet-shadow);
+}
+
+/* Fill covers the viewport, so the sheet is deliberately larger than the
+   stage. Overflow stays scrollable (the reader recentres it after paint) but
+   scrollbars are hidden so they cannot shrink the measured stage. */
+.pdf-reader[data-fit='fill'] .pdf-stage {
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.pdf-reader[data-fit='fill'] .pdf-stage::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.pdf-page__canvas {
+  display: block;
+  max-width: none;
+  background: #ffffff;
+  border-radius: 0;
+  transition: filter var(--dur-fast) var(--ease-out);
+}
+
+/* A PDF cannot be reflowed. Inverting the rendered page (with a hue rotation
+   so blue links and red marks stay recognisable) is the honest dark mode. */
+.pdf-page__canvas--dim {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92);
+}
+
+/* --------------------------------------------------------------------------
+   Continuous strip
+   --------------------------------------------------------------------------
+   The stage remains the single scroll container. Rows keep the measured page
+   size, so a page that releases its bitmap far from the viewport does not move
+   the document when it scrolls back.
+   -------------------------------------------------------------------------- */
+
+.pdf-continuous {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-height: 100%;
+  padding: var(--pdf-page-gutter);
+}
+
+.pdf-continuous__row {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 0;
+}
+
+.pdf-continuous__page {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: #ffffff;
+  line-height: 0;
+  box-shadow: var(--pdf-sheet-shadow);
+}
+
+.pdf-continuous__canvas {
+  display: block;
+  max-width: none;
+}
+
+.pdf-continuous__skeleton {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: var(--paper-sunk);
+  animation: pdf-breathe 1.6s ease-in-out infinite;
+}
+
+.pdf-reader[data-dim='true'] .pdf-continuous__skeleton {
+  background: #0d0c0b;
+}
+
+.pdf-continuous__error {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.pdf-bar__fit-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-continuous__skeleton {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Edge taps (phones only)
+   -------------------------------------------------------------------------- */
+
+.pdf-tap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  display: none;
+  width: 16%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pdf-tap--prev {
+  left: 0;
+}
+
+.pdf-tap--next {
+  right: 0;
+}
+
+.pdf-tap:active {
+  background: rgba(4, 11, 26, 0.05);
+}
+
+.pdf-tap:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(var(--focus-offset) * -1 - 2px);
+}
+
+.pdf-tap__hint {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgba(4, 11, 26, 0.18);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.pdf-tap--prev .pdf-tap__hint {
+  left: 6px;
+}
+
+.pdf-tap--next .pdf-tap__hint {
+  right: 6px;
+}
+
+.pdf-tap:active .pdf-tap__hint {
+  opacity: 0.85;
+}
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .pdf-tap {
+    display: block;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Overlays: opening skeleton and a delayed "rendering" pill
+   -------------------------------------------------------------------------- */
+
+.pdf-frame__state {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  pointer-events: none;
+}
+
+.pdf-frame__state--cover {
+  background: var(--paper-sunk);
+}
+
+.pdf-reader[data-dim='true'] .pdf-frame__state--cover {
+  background: #0d0c0b;
+}
+
+.pdf-opening {
+  display: grid;
+  align-content: center;
+  place-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-opening__sheet {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  width: min(66%, 420px);
+  height: min(76%, 560px);
+  padding: 12% 10%;
+  border: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--pdf-sheet-shadow);
+  animation: pdf-breathe 1.6s ease-in-out infinite;
+}
+
+.pdf-opening__line {
+  width: 100%;
+  height: 6px;
+  border-radius: 0;
+  background: var(--rule);
+}
+
+.pdf-opening__line--short {
+  width: 58%;
+}
+
+.pdf-opening__label {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@keyframes pdf-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.pdf-rendering {
+  align-self: start;
+  justify-self: center;
+  margin-top: var(--space-2);
+  padding: 6px 12px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  /* Fast renders must not flash a label; slow ones still explain the wait. */
+  animation: pdf-appear var(--dur-fast) var(--ease-out) 220ms both;
+}
+
+@keyframes pdf-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Failure card
+   -------------------------------------------------------------------------- */
+
+.pdf-problem {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-3);
+  min-height: 0;
+  margin: var(--space-3);
+  padding: var(--space-5);
+  overflow-y: auto;
+  border: var(--hairline) solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+}
+
+.pdf-problem__title {
+  font-size: clamp(19px, 2.4vw, 22px);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.pdf-problem__body {
+  max-width: 56ch;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.pdf-problem__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pdf-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 9px 13px;
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.pdf-action:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.pdf-action--solid {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pdf-action--solid:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pdf-problem__detail {
+  max-width: 100%;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------
+   Small screens
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 700px) {
+  .pdf-bar__head {
+    flex-wrap: wrap;
+  }
+
+  .pdf-bar__foot {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .pdf-notice {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+
+@media (pointer: coarse) {
+  .pdf-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .pdf-jump__input {
+    height: 36px;
+    /* iOS zooms the page when a focused field is under 16px. */
+    font-size: var(--text-base);
+  }
+
+  .pdf-action {
+    padding: 11px 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-page__canvas,
+  .pdf-tap__hint {
+    transition: none;
+  }
+
+  .pdf-opening__sheet,
+  .pdf-rendering {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route on a desktop: full-bleed page, one floating dock
+   --------------------------------------------------------------------------
+   Same treatment as `.rr-epub`: the card border and the height clamp go, the
+   bar leaves the flow as a 50 %-opacity dock, and the stage reserves room so
+   the last line of the page is never under it.
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1024px) {
+  .app--reader .pdf-reader {
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    isolation: auto;
+  }
+
+  .app--reader .pdf-stage {
+    padding-bottom: 72px;
+  }
+
+  .app--reader .pdf-bar {
+    position: fixed;
+    left: calc((100vw - var(--rail-width, 0px)) / 2);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 60;
+    width: min(560px, calc(100vw - var(--rail-width, 0px) - 96px));
+    max-height: min(44dvh, 260px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 4px;
+    padding: 8px;
+    opacity: 0.5;
+    transition: opacity var(--dur-fast) var(--ease-out);
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    backdrop-filter: blur(10px);
+    border: var(--hairline) solid var(--rule);
+    border-radius: 0;
+    box-shadow: 0 6px 24px rgb(7 24 54 / 10%);
+  }
+
+  .app--reader .pdf-bar:hover,
+  .app--reader .pdf-bar:focus-within {
+    opacity: 1;
+  }
+
+  .app--reader .pdf-bar__back,
+  .app--reader .pdf-bar__settings {
+    display: inline-flex;
+  }
+
+  .app--reader .pdf-bar__back {
+    font-size: var(--text-xl);
+    line-height: 1;
+    text-transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app--reader .pdf-bar {
+      transition: none;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route on a phone: page fills the box, toolbar is a sheet
+   --------------------------------------------------------------------------
+   `--pdf-page-gutter: 0` gives the fit calculator the whole stage: `page`
+   letterboxes the whole sheet, `width` matches its width, `fill` covers the
+   viewport. The canvas CSS size is authoritative (see PdfReader), so no
+   max-width / max-height / object-fit may clamp it back down.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  .app--reader .pdf-reader {
+    --pdf-page-gutter: 0px;
+
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    isolation: auto;
+  }
+
+  .app--reader .pdf-stage {
+    scrollbar-gutter: auto;
+  }
+
+  .app--reader .pdf-stage__inner {
+    padding: 0;
+  }
+
+  /* The renderer computes an exact CSS size for the chosen fit (width, height
+     or cover), so the canvas must not be clamped again: the old
+     `max-height: 100%` shrank `fill` back to letterbox and left the page
+     shorter than the stage. */
+  .app--reader .pdf-page {
+    max-width: none;
+  }
+
+  .app--reader .pdf-page__canvas {
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
+  }
+
+  .app--reader .pdf-bar {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    z-index: 62;
+    max-height: 60dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px;
+    border: var(--hairline) solid var(--rule);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: var(--shadow-sheet);
+    pointer-events: none;
+    transform: translateY(calc(100% + 24px));
+    visibility: hidden;
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s linear var(--dur-slow);
+  }
+
+  .reader-settings-open .app--reader .pdf-bar {
+    pointer-events: auto;
+    transform: translateY(0);
+    visibility: visible;
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app--reader .pdf-bar,
+    .reader-settings-open .app--reader .pdf-bar {
+      transition: none;
+    }
+  }
+}
+
