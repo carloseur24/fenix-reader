@@ -1,0 +1,269 @@
+/* ==========================================================================
+   Chat × artifacts bridge
+   --------------------------------------------------------------------------
+   Two surfaces: the verb row inside the sticky study dock, and the
+   "Grounded in" chips under an assistant message. Both reuse the rail tokens;
+   nothing here changes the composer or the message layout.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Verbs in the dock
+   -------------------------------------------------------------------------- */
+
+.bridge {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-1);
+}
+
+.bridge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bridge-btn {
+  appearance: none;
+  padding: 5px 9px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.bridge-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.bridge-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bridge-btn--quiet {
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+.bridge-btn--quiet:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.bridge__marks {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bridge-mark {
+  appearance: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label verb'
+    'excerpt verb';
+  gap: 0 var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.bridge-mark:hover {
+  border-color: var(--accent);
+}
+
+.bridge-mark__label {
+  grid-area: label;
+  overflow: hidden;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.bridge-mark__excerpt {
+  grid-area: excerpt;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bridge-mark__verb {
+  grid-area: verb;
+  align-self: center;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bridge-mark:hover .bridge-mark__verb {
+  color: var(--accent-text);
+}
+
+.bridge__find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.bridge__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+
+.bridge__input::placeholder {
+  color: var(--ink-soft);
+}
+
+.bridge__input:focus,
+.bridge__input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.bridge__hint,
+.bridge__notice {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+}
+
+.bridge__hint {
+  color: var(--ink-soft);
+}
+
+.bridge__notice--info {
+  color: var(--ink-soft);
+}
+
+.bridge__notice--error {
+  color: var(--accent-text);
+}
+
+/* --------------------------------------------------------------------------
+   Grounding chips under an answer
+   -------------------------------------------------------------------------- */
+
+/* The citation chips are shared with the dock; inside a bubble they need air. */
+.chat-msg__body .study-sources {
+  margin-top: var(--space-2);
+}
+
+.chat-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+
+.chat-refs__label {
+  margin-right: 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.chat-ref {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: var(--hairline) solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper-sunk);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.chat-ref:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.chat-ref[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.chat-ref[aria-disabled='true']:hover {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+}
+
+.chat-refs__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bridge-btn,
+  .bridge-mark,
+  .chat-ref {
+    transition: none;
+  }
+}
