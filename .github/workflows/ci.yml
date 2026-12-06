@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+
+      # Never `npm install` in CI: the lockfile is the supply-chain boundary.
+      - name: Install (locked)
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Security tests
+        run: npm run test:security
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: Install Chrome for Playwright
+        run: npx playwright install --with-deps chrome
+
+      # globalSetup generates the EPUB corpus from a sibling Python venv. The
+      # platform spec never opens a book, so an empty marker is enough to let
+      # the config boot in a clean checkout.
+      - name: Seed fixture marker (security spec only)
+        run: >-
+          node -e "const fs=require('node:fs');
+          fs.mkdirSync('tests/fixtures/generated',{recursive:true});
+          fs.writeFileSync('tests/fixtures/generated/three-chapter.epub','')"
+
+      # No PUBLIC_E2E here: this spec asserts the production bundle has no
+      # Playwright hooks. test:e2e (the full suite) builds the e2e artifact.
+      - name: Security platform e2e
+        run: npm run test:e2e:security
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            tests/report/
+            tests/test-results/
+          retention-days: 7
