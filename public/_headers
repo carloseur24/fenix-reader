@@ -1,0 +1,31 @@
+# Netlify / Cloudflare Pages headers for the static reading room.
+#
+# Keep this in sync with public/.htaccess, scripts/preview.mjs and the dev
+# middleware in astro.config.mjs. `script-src` uses `'unsafe-inline'` because
+# Astro emits inline theme/rail boot scripts: SHA-256 hashes would have to be
+# regenerated after every HTML edit, and dev HMR injects its own inline module.
+# No `'unsafe-eval'` is allowed; the residual risk is documented in the Phase 1
+# report (any same-origin inline script can run, but CSP still blocks external
+# script origins, eval and framing).
+#
+# `base-uri 'self'`, not `'none'`: the epub.js rendition inherits this page
+# CSP and sets a same-origin `<base>` for relative chapter assets. `'self'`
+# still blocks a cross-origin base injection. `style-src`/`font-src` allow
+# `blob:` because epub.js serves book stylesheets (and embedded fonts) from
+# same-origin blob URLs.
+#
+# `img-src` is local only (self/blob/data): saved covers are re-encoded WebP
+# blobs, and a remote candidate thumbnail is not allowed to load.
+/*
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' blob: data:; font-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; frame-src 'self' blob: data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; script-src 'self' 'unsafe-inline'; manifest-src 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
+# The service worker itself must never be cached, or a deploy can pin an old
+# precache manifest.
+/sw.js
+  Cache-Control: no-cache
