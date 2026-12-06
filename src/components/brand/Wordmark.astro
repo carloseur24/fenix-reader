@@ -1,0 +1,35 @@
+---
+import './brand-lockup.css';
+
+interface Props {
+  /** Lockup orientation. Horizontal is the app-header default. */
+  variant?: 'horizontal' | 'stacked';
+  /** Lockup scale. sm = 18px, md = 22px, lg = 30px. */
+  size?: 'sm' | 'md' | 'lg';
+  /** Ink tone. `auto` follows html[data-theme="night"]. */
+  tone?: 'auto' | 'light' | 'dark';
+}
+
+const { variant = 'horizontal', size = 'md', tone = 'auto' } = Astro.props;
+const classes = ['fr-wordmark', `fr-wordmark--${variant}`, `fr-wordmark--${size}`];
+---
+
+<span class:list={classes} data-tone={tone}>
+  <img
+    class="fr-wordmark__mark fr-wordmark__mark--light"
+    src="/brand/fenixReader-isotipo-light.png"
+    alt=""
+    width="524"
+    height="654"
+    decoding="async"
+  />
+  <img
+    class="fr-wordmark__mark fr-wordmark__mark--dark"
+    src="/brand/fenixReader-isotipo-dark.png"
+    alt=""
+    width="527"
+    height="650"
+    decoding="async"
+  />
+  <span class="fr-wordmark__text"><span class="fr-wordmark__fenix">fenix</span><span class="fr-wordmark__reader">Reader</span></span>
+</span>
