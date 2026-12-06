@@ -1,0 +1,1102 @@
+/* ==========================================================================
+   fenixReader — global styles
+   Depends on tokens.css. No component-level CSS-in-JS; the chrome, the rail
+   and the placeholders share these classes so later phases inherit the look.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+/* Element resets live in `base`, never unlayered: Tailwind v4 emits utilities
+   inside `@layer utilities`, and an unlayered declaration beats every layered
+   one regardless of specificity. Unlayered here meant `text-paper` on a
+   <button> was silently discarded and the label inherited navy on navy. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* iOS Safari zooms the whole viewport when a focused field is under 16px, and
+     it never zooms back out. Component classes (`.chat-input`, `.pdf-jump__input`)
+     out-specify a bare element selector, so the guard is forced: every text
+     control is 16px or larger no matter which file styles it. */
+  input:not([type='range']):not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: max(16px, var(--text-base)) !important;
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration-color: var(--accent);
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    color: var(--accent-text);
+  }
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+/* --------------------------------------------------------------------------
+   Study surface scale
+   --------------------------------------------------------------------------
+   Four views share one breathing room: 4/8/12/16/24/32, one raised surface,
+   one hairline border and two metadata sizes. study.css uses only these so
+   the rail keeps the same rhythm at 390px and at 1440px. */
+:root {
+  --study-space-1: 4px;
+  --study-space-2: 8px;
+  --study-space-3: 12px;
+  --study-space-4: 16px;
+  --study-space-5: 24px;
+  --study-space-6: 32px;
+  --study-surface: var(--paper-sunk);
+  --study-border: var(--hairline) solid var(--rule);
+  --study-meta-sm: var(--text-2xs);
+  --study-meta: var(--text-xs);
+}
+
+/* --------------------------------------------------------------------------
+   Utilities
+   -------------------------------------------------------------------------- */
+
+.smallcaps {
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+}
+
+.muted {
+  color: var(--ink-soft);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: -64px;
+  left: var(--space-3);
+  z-index: 100;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: top var(--dur-fast) var(--ease-out);
+}
+
+.skip-link:focus {
+  top: var(--space-3);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   App shell: content column + resizable rail
+   -------------------------------------------------------------------------- */
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.app--with-rail {
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-5) var(--gutter) var(--space-9);
+}
+
+.pane__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding-top: var(--space-3);
+}
+
+.pane__identity {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand__img {
+  display: block;
+  width: auto;
+  height: 26px;
+  max-width: 100%;
+}
+
+.brand__img--dark {
+  display: none;
+}
+
+html[data-theme='night'] .brand__img--light {
+  display: none;
+}
+
+html[data-theme='night'] .brand__img--dark {
+  display: block;
+}
+
+.brand__fallback {
+  display: none;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+}
+
+.brand--text .brand__img {
+  display: none;
+}
+
+.brand--text .brand__fallback {
+  display: inline;
+}
+
+.brand__fallback-fenix {
+  font-weight: var(--weight-regular);
+}
+
+.pane__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.pane__body {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding-top: var(--space-6);
+}
+
+.page-title {
+  font-size: clamp(28px, 3.2vw, 38px);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  letter-spacing: var(--tracking-tight);
+}
+
+.page-lede {
+  max-width: 54ch;
+  margin-top: var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--text-lg);
+}
+
+/* --------------------------------------------------------------------------
+   Study rail chrome
+   -------------------------------------------------------------------------- */
+
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100dvh;
+  border-left: var(--hairline) solid var(--rule);
+  background: var(--paper);
+}
+
+.rail__sheet-head {
+  display: none;
+}
+
+.rail__close {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--study-space-6) + var(--study-space-1));
+  height: calc(var(--study-space-6) + var(--study-space-1));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rail__close:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* The rail's drag seam. A focusable separator: ArrowLeft/ArrowRight resize it
+   from the keyboard (Shift for a coarse step), double-click/Enter toggles the
+   rail. Hidden on the mobile sheet — the mobile rail is a fixed overlay. */
+.rail__resizer {
+  display: none;
+}
+
+/* A collapsed rail occupies no layout width, so the grid and anything that
+   centres over the reading pane (the reader dock, the appearance panel) read
+   zero instead of the width the rail would have. */
+html.rail-collapsed {
+  --rail-width: 0px;
+}
+
+@media (min-width: 1024px) {
+  .rail__resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -7px;
+    z-index: 2;
+    display: block;
+    width: 14px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .rail__resizer::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--rule);
+    transform: translate(-50%, -50%);
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      height var(--dur-fast) var(--ease-out);
+  }
+
+  /* A quiet direction cue on the same seam: › to collapse, ‹ to reopen. It is
+     invisible at rest while the rail is open and always on when collapsed. */
+  .rail__resizer::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    border-top: 2px solid var(--ink-soft);
+    border-right: 2px solid var(--ink-soft);
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(45deg);
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .rail__resizer:hover::after,
+  .rail__resizer:focus-visible::after,
+  .rail__resizer[data-resizing='true']::after {
+    height: 64px;
+    background: var(--accent);
+  }
+
+  .rail__resizer:hover::before,
+  .rail__resizer:focus-visible::before,
+  html.rail-collapsed .rail__resizer::before {
+    opacity: 1;
+  }
+
+  /* The seam is 100dvh tall: outlining its whole box paints a bright line down
+     the window. The grip and its ring are the focus indicator instead. */
+  .rail__resizer:focus-visible {
+    outline: none;
+  }
+
+  .rail__resizer:focus-visible::after {
+    height: 56px;
+    background: var(--accent);
+    box-shadow:
+      0 0 0 2px var(--paper),
+      0 0 0 3px var(--accent);
+  }
+
+  /* Collapsed: the grid column goes to zero, the rail stops painting, and the
+     seam re-docks to the window edge so the same control reopens it. */
+  html.rail-collapsed .app--with-rail {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+
+  html.rail-collapsed .rail {
+    visibility: hidden;
+    overflow: hidden;
+    border-left: 0;
+  }
+
+  html.rail-collapsed .rail__resizer {
+    position: fixed;
+    right: 0;
+    left: auto;
+    visibility: visible;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  html.rail-collapsed .rail__resizer::before {
+    transform: translate(-50%, -50%) rotate(225deg);
+  }
+}
+
+/* While the pointer owns the seam nothing else may select text or swallow a
+   move: the EPUB rendition is an iframe, and it would. */
+html.is-resizing-rail {
+  cursor: col-resize;
+  user-select: none;
+}
+
+html.is-resizing-rail iframe {
+  pointer-events: none;
+}
+
+.rail__chrome {
+  display: grid;
+  flex: none;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.rail__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  padding: 0;
+}
+
+/* One pane per tab (chat | listen). Every level of the chain is a flex child,
+   so every level needs min-height: 0: a missing one clips a single line
+   instead of scrolling. */
+.rail__pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The only scrolling region in the rail. The dock, the conversation, the
+   suggestions and the artifacts panel all live here, in that order. */
+.rail__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The composer's slot: last child of the pane, normal flow. No sticky, no
+   absolute, no negative margins — nothing can render under it. */
+.rail__foot {
+  position: static;
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: 0;
+  background: var(--paper);
+}
+
+.rail__field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rail__label {
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.select {
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.segmented__btn {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  padding: 10px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.segmented__btn + .segmented__btn {
+  border-left: var(--hairline) solid var(--rule);
+}
+
+.segmented__btn:hover {
+  color: var(--ink);
+}
+
+.segmented__btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* --------------------------------------------------------------------------
+   Placeholder islands (one per parallel phase)
+   -------------------------------------------------------------------------- */
+
+.placeholder {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-5);
+  border: var(--hairline) dashed var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+  text-align: center;
+}
+
+.placeholder__kicker {
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.placeholder__title {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.placeholder__body {
+  max-width: 44ch;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.reader-stage {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* --------------------------------------------------------------------------
+   Mobile: the rail becomes a full-height sheet, opened by the Study button
+   -------------------------------------------------------------------------- */
+
+.rail-fab {
+  display: none;
+}
+
+.sheet-backdrop {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .app--with-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane {
+    padding-bottom: calc(var(--space-9) + var(--space-7));
+  }
+
+  .rail {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    box-shadow: var(--shadow-sheet);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform var(--dur-slow) var(--ease-out),
+      visibility 0s linear var(--dur-slow);
+  }
+
+  .rail.is-open {
+    transform: translateY(0);
+    visibility: visible;
+    transition: transform var(--dur-slow) var(--ease-out), visibility 0s;
+  }
+
+  .rail__sheet-head {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    padding: var(--study-space-2) var(--study-space-3);
+    border-bottom: var(--study-border);
+    background: var(--study-surface);
+  }
+
+  .rail__body {
+    padding: 0;
+  }
+
+  .rail-fab {
+    position: fixed;
+    right: var(--space-4);
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 12px 18px;
+    border: var(--hairline) solid var(--ink);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    box-shadow: 0 8px 24px rgba(4, 11, 26, 0.14);
+    cursor: pointer;
+  }
+
+  .rail-fab__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    display: block;
+    background: rgba(4, 11, 26, 0.44);
+    animation: backdrop-in var(--dur-slow) var(--ease-out);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .rail.is-open,
+  .segmented__btn,
+  .sheet-backdrop {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Small screens
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .pane {
+    padding-top: var(--space-3);
+  }
+
+  .pane__head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .pane__actions {
+    justify-content: flex-end;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route: full-viewport page + one settings button (phones only)
+   --------------------------------------------------------------------------
+   `.app--reader` exists only on /read/*. The shelf keeps every rule above.
+   Everything here is inside max-width: 1023px, so the desktop two-pane
+   layout, the 68ch measure and the rail width are untouched.
+   -------------------------------------------------------------------------- */
+
+.reader-bar,
+.reader-sheet,
+.reader-sheet__scrim {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .app--reader {
+    display: block;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app--reader .pane {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    overflow: hidden;
+  }
+
+  .app--reader .pane__head {
+    position: relative;
+    z-index: 40;
+    flex: none;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    max-width: none;
+    height: 48px;
+    margin: 0;
+    padding: 0 var(--space-2);
+    border-top: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+    background: var(--paper);
+  }
+
+  .app--reader .pane__head > .pane__identity,
+  .app--reader .pane__head > .smallcaps,
+  .app--reader .pane__head > .pane__actions {
+    display: none;
+  }
+
+  .reader-bar {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .reader-bar__back,
+  .reader-bar__settings {
+    appearance: none;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--text-lg);
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .reader-bar__back:hover,
+  .reader-bar__settings:hover {
+    background: var(--paper-sunk);
+  }
+
+  .reader-bar__study {
+    appearance: none;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--study-space-2);
+    height: calc(var(--study-space-6) + var(--study-space-1));
+    padding: 0 var(--study-space-3);
+    border: var(--study-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .reader-bar__study:hover {
+    background: var(--paper-sunk);
+  }
+
+  .reader-bar__status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-soft);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app--reader .pane__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .app--reader .reader-stage {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* The player bar is normal-flow chrome and would steal the page box. Music
+     and Listen stay reachable through the study rail's Listen tab. */
+  .app--reader .player-bar {
+    display: none;
+  }
+
+  /* The rail is opened from the reader bar's Study button; a second floating
+     entry would duplicate that control. `[data-sheet-toggle]` still exists
+     and is clicked programmatically, so nothing has to be rebuilt. */
+  .app--reader .rail-fab {
+    display: none;
+  }
+
+  /* Settings sheet ------------------------------------------------------- */
+
+  .reader-sheet__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    display: block;
+    background: rgba(4, 11, 26, 0.44);
+    animation: backdrop-in var(--dur-slow) var(--ease-out);
+  }
+
+  .reader-sheet {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--reader-bar-h, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
+    z-index: 61;
+    display: grid;
+    max-height: calc(100dvh - var(--reader-bar-h, 0px) - 72px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: var(--hairline) solid var(--rule);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: var(--shadow-sheet);
+    opacity: 0;
+    transform: translateY(12px);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out),
+      visibility 0s linear var(--dur-fast);
+  }
+
+  .reader-settings-open .reader-sheet {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out),
+      visibility 0s;
+  }
+
+  .reader-sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 10px 6px 10px var(--space-4);
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  .reader-sheet__title {
+    color: var(--ink-soft);
+    font-family: var(--font-sans);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .reader-sheet__close {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: var(--text-xl);
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .reader-sheet__close:hover {
+    background: var(--paper-sunk);
+    color: var(--ink);
+  }
+
+  .reader-sheet__row {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 46px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .reader-sheet__row:last-child {
+    border-bottom: 0;
+  }
+
+  .reader-sheet__row:hover {
+    background: var(--paper-sunk);
+  }
+
+  .reader-sheet__value {
+    color: var(--ink-soft);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-sheet,
+    .reader-settings-open .reader-sheet,
+    .reader-sheet__scrim {
+      transition: none;
+      animation: none;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reading route on a desktop: the book owns the pane, no header, one dock
+   --------------------------------------------------------------------------
+   At >= 1024px the wordmark row carried nothing the floating reading dock does
+   not: the dock has the way back, the chapter, the percent, the page arrows and
+   the appearance settings. Removing it (CSS only — the layout is owned
+   elsewhere) lets the reader fill the pane beside the rail instead of
+   sitting in a measured card with ~200px of empty margin on each side.
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1024px) {
+  .app--reader {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app--reader .pane {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  /* No wordmark, no `READING` label, no floating Aa row: the dock replaces it. */
+  .app--reader .pane__head {
+    display: none;
+  }
+
+  /* The old measured column (68ch) is what produced the 655px card. */
+  .app--reader .pane__body {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .app--reader .reader-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
