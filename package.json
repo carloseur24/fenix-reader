@@ -1,0 +1,61 @@
+{
+  "name": "fenix-reader",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An offline-first EPUB and PDF reader with a study rail.",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carloseur24/fenix-reader.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev": "astro dev",
+    "dev:phone": "node -e \"const {spawn}=require('node:child_process');const arg=process.argv[1];const host=(!arg||arg==='--')?'0.0.0.0':arg;const loopback=host==='127.0.0.1'||host==='localhost'||host==='::1';if(host==='0.0.0.0'){console.warn('WARNING: binding 0.0.0.0 exposes the dev server to every device on the LAN. server.fs.deny still blocks package.json, the lockfile, plans, docs, tests, proxy, .env and .git, but this is not a hardened origin. Prefer pnpm dev:phone -- <LAN-IP> or an HTTPS tunnel; see README.')}else if(!loopback){console.warn('WARNING: a LAN dev server can serve source, plans and tests. Prefer an HTTPS tunnel; see README.')}const child=spawn('astro',['dev','--host',host,'--port','4321'],{stdio:'inherit'});child.on('exit',(code)=>process.exit(code??1));\"",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && astro build",
+    "build:e2e": "npm run clean && PUBLIC_E2E=true astro build",
+    "preview": "node scripts/preview.mjs",
+    "preview:astro": "node scripts/preview.mjs",
+    "test": "vitest run",
+    "test:security": "vitest run tests/security",
+    "test:e2e": "PUBLIC_E2E=true playwright test",
+    "test:e2e:security": "playwright test tests/e2e/security-platform.spec.ts"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.9",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/literata": "^5.3.0",
+    "@fontsource-variable/lora": "^5.3.0",
+    "@fontsource-variable/merriweather": "^5.3.0",
+    "@fontsource-variable/source-serif-4": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@vite-pwa/astro": "^2.0.5",
+    "astro": "^7.4.14",
+    "epubjs": "^0.3.93",
+    "idb": "^8.0.4",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
+    "rolldown": "^1.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "^0.8.15"
+  }
+}
