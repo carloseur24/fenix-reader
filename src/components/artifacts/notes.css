@@ -1,0 +1,972 @@
+/* ==========================================================================
+   Notes surface — header, filters, cards and the writing sheet
+   --------------------------------------------------------------------------
+   Phase 2 scale only: 4/8/12/16/24/32 spacing, one hairline border, one
+   raised surface. The study shell owns the only scroll region; nothing here
+   adds a second one. At 390px the composer becomes the whole view (CSS only)
+   and every long string wraps instead of scrolling sideways.
+   ========================================================================== */
+
+.notes-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--study-space-4);
+  min-width: 0;
+  min-height: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   Header: title, count, actions, search and filters
+   -------------------------------------------------------------------------- */
+
+.notes-head {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.notes-head__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.notes-head__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-head__count {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.notes-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-2);
+}
+
+.notes-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--study-space-1);
+  min-height: calc(var(--study-space-5) + var(--study-space-2));
+  padding: var(--study-space-1) var(--study-space-3);
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.notes-btn:hover:not(:disabled) {
+  background: var(--study-surface);
+}
+
+.notes-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.notes-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.notes-btn--primary:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notes-btn--quiet {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+}
+
+.notes-btn--quiet:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.notes-search {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+}
+
+.notes-search::placeholder {
+  color: var(--ink-soft);
+}
+
+.notes-search:focus,
+.notes-search:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.notes-search:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.notes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.notes-filter {
+  appearance: none;
+  padding: var(--study-space-1) var(--study-space-3);
+  border: var(--study-border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.notes-filter:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.notes-filter[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notes-filter:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   Status, notice and empty state
+   -------------------------------------------------------------------------- */
+
+.notes-notice,
+.notes-status {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.notes-status p {
+  margin: 0;
+}
+
+.notes-status--error {
+  display: grid;
+  justify-items: start;
+  gap: var(--study-space-3);
+  padding: var(--study-space-3);
+  border: var(--study-border);
+  background: var(--study-surface);
+  color: var(--ink);
+}
+
+.notes-notice {
+  padding: var(--study-space-2) var(--study-space-3);
+  border-left: var(--hairline-strong) solid var(--accent);
+  background: var(--study-surface);
+  color: var(--ink);
+}
+
+.notes-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--study-space-3);
+  max-width: 42ch;
+  padding: var(--study-space-5) 0;
+}
+
+.notes-empty__sentence {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+/* --------------------------------------------------------------------------
+   The one list
+   -------------------------------------------------------------------------- */
+
+.notes-list {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-card {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+  padding: var(--study-space-4);
+  border: var(--study-border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.notes-card.is-highlighted {
+  border-color: var(--accent);
+  background: var(--study-surface);
+}
+
+.notes-card.is-confirming {
+  border-color: var(--ink);
+}
+
+.notes-card:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.notes-card__body {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+}
+
+.notes-card__quote {
+  margin: 0;
+  padding-left: var(--study-space-3);
+  border-left: var(--hairline) solid var(--rule);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+}
+
+.notes-card__quote p {
+  margin: 0;
+}
+
+.notes-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.notes-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--study-space-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--study-space-1) var(--study-space-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--study-surface);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+button.notes-chip {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+button.notes-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+button.notes-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notes-chip--anchor {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--ink);
+}
+
+.notes-chip--bookmark {
+  background: transparent;
+}
+
+.notes-chip--selected {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--ink);
+}
+
+.notes-chip--selected > span {
+  flex: none;
+}
+
+.notes-chip--muted,
+.notes-chip--missing {
+  border-style: dashed;
+  background: transparent;
+}
+
+.notes-chip--missing > span {
+  flex: none;
+}
+
+.notes-chip--muted {
+  cursor: default;
+}
+
+.notes-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--study-space-1) var(--study-space-2);
+  border: var(--hairline) solid var(--accent);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.notes-badge--quiet {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+}
+
+.notes-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-2);
+  min-width: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.4;
+}
+
+.notes-card__time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notes-card__edited {
+  white-space: nowrap;
+}
+
+.notes-card__error,
+.notes-composer__error {
+  margin: 0;
+  padding-left: var(--study-space-2);
+  border-left: var(--hairline-strong) solid var(--accent);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.notes-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-3);
+  padding-top: var(--study-space-1);
+}
+
+.notes-card__action {
+  appearance: none;
+  min-height: var(--study-space-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.notes-card__action:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.notes-card__action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.notes-card__action--danger,
+.notes-card__action--danger:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.notes-card__confirm {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+/* --------------------------------------------------------------------------
+   The composer: a sheet inside the view on desktop
+   -------------------------------------------------------------------------- */
+
+.notes-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--study-space-3);
+  min-width: 0;
+  padding: var(--study-space-4);
+  border: var(--hairline) solid var(--ink);
+  background: var(--study-surface);
+  overflow-wrap: anywhere;
+}
+
+.notes-composer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.notes-composer__heading {
+  display: grid;
+  gap: var(--study-space-1);
+  min-width: 0;
+}
+
+.notes-composer__title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.notes-composer__anchor {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.notes-composer__back {
+  appearance: none;
+  display: none;
+  flex: none;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-1) var(--study-space-2);
+  border: var(--study-border);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.notes-composer__back:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.notes-composer__back:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.notes-composer__quote {
+  margin: 0;
+  padding-left: var(--study-space-3);
+  border-left: var(--hairline-strong) solid var(--rule);
+}
+
+.notes-composer__quote-text {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.notes-composer__quote-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  margin-top: var(--study-space-1);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.4;
+}
+
+.notes-link-button {
+  appearance: none;
+  padding: var(--study-space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.notes-link-button:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.notes-link-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notes-composer__textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 10rem;
+  padding: var(--study-space-2) var(--study-space-3);
+  resize: vertical;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+.notes-composer__textarea::placeholder {
+  color: var(--ink-soft);
+}
+
+.notes-composer__textarea:focus,
+.notes-composer__textarea:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.notes-composer__textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.notes-composer__dictation-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.45;
+}
+
+/* --------------------------------------------------------------------------
+   Bookmark links and picker
+   -------------------------------------------------------------------------- */
+
+.notes-composer__links {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.notes-composer__link-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  width: 100%;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notes-composer__link-toggle:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.notes-composer__link-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notes-composer__link-glyph {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.notes-composer__selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--study-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-picker {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+  padding: var(--study-space-3);
+  border: var(--study-border);
+  background: var(--paper);
+}
+
+.notes-picker__hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: 1.45;
+}
+
+.notes-picker__limit {
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.45;
+}
+
+.notes-picker__search {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+}
+
+.notes-picker__search::placeholder {
+  color: var(--ink-soft);
+}
+
+.notes-picker__search:focus,
+.notes-picker__search:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.notes-picker__groups {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.notes-picker__group {
+  display: grid;
+  gap: var(--study-space-1);
+  min-width: 0;
+}
+
+.notes-picker__group-title {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.notes-picker__rows {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-picker__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--study-space-2);
+  min-width: 0;
+  padding: var(--study-space-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  cursor: pointer;
+}
+
+.notes-picker__row:last-child {
+  border-bottom: 0;
+}
+
+.notes-picker__row.is-selected {
+  color: var(--ink);
+}
+
+.notes-picker__row input {
+  flex: none;
+  margin-top: 0.2em;
+  accent-color: var(--accent);
+}
+
+.notes-picker__row-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--study-space-1);
+  min-width: 0;
+}
+
+.notes-picker__excerpt {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.notes-picker__meta {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.3;
+}
+
+.notes-picker__count {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.notes-picker__empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------
+   Composer footer
+   -------------------------------------------------------------------------- */
+
+.notes-composer__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  margin-top: auto;
+}
+
+.notes-composer__hint {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.4;
+}
+
+.notes-composer__buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--study-space-2);
+}
+
+/* --------------------------------------------------------------------------
+   Mobile / narrow rail: the composer is a full-height step, not a second card
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  .notes-surface.is-composing {
+    min-height: 100%;
+  }
+
+  .notes-surface.is-composing .notes-head,
+  .notes-surface.is-composing .notes-list,
+  .notes-surface.is-composing .notes-empty,
+  .notes-surface.is-composing .notes-status,
+  .notes-surface.is-composing .notes-notice {
+    display: none;
+  }
+
+  .notes-surface.is-composing .notes-composer {
+    flex: 1 1 auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .notes-composer__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .notes-composer__cancel {
+    display: none;
+  }
+
+  .notes-composer__textarea {
+    flex: 1 1 auto;
+    min-height: 12rem;
+    resize: none;
+  }
+
+  .notes-composer__foot {
+    margin-top: auto;
+  }
+
+  .notes-composer__buttons {
+    width: 100%;
+  }
+
+  .notes-composer__save {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .notes-head__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .notes-head__actions .notes-btn {
+    width: 100%;
+  }
+
+  .notes-filters {
+    gap: var(--study-space-1);
+  }
+
+  .notes-filter {
+    padding: var(--study-space-1) var(--study-space-2);
+  }
+
+  .notes-card {
+    padding: var(--study-space-3);
+  }
+
+  .notes-card__actions {
+    gap: var(--study-space-4);
+  }
+
+  .notes-composer {
+    gap: var(--study-space-2);
+  }
+
+  .notes-composer__quote-text {
+    font-size: var(--study-meta);
+  }
+
+  .notes-picker {
+    padding: var(--study-space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-btn,
+  .notes-filter,
+  .notes-card,
+  .notes-chip,
+  .notes-card__action {
+    transition: none;
+  }
+}
