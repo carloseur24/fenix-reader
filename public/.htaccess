@@ -1,0 +1,59 @@
+# Apache / cPanel: serve the reader shell for every /read/<id>.
+# The app is client-side; books live in IndexedDB, so the id is read from the
+# address bar at runtime. Vite copies this file to dist/.
+#
+# Keep the headers in sync with public/_headers, scripts/preview.mjs and the
+# dev/preview middleware in astro.config.mjs. `script-src` keeps
+# `'unsafe-inline'` because Astro emits inline theme/rail boot scripts; never
+# add `'unsafe-eval'`. `base-uri 'self'` and the blob: style/font sources are
+# required by the sandboxed EPUB rendition (see public/_headers).
+Options -Indexes
+
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' blob: data:; font-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; frame-src 'self' blob: data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; script-src 'self' 'unsafe-inline'; manifest-src 'self'"
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
+
+  # A cached service worker pins an old precache manifest; ask the browser to
+  # revalidate it on every navigation.
+  <Files "sw.js">
+    Header always set Cache-Control "no-cache"
+  </Files>
+</IfModule>
+
+# HSTS is a deploy decision and ships commented out. Enable it only after every
+# host served from this document root is HTTPS (including old subdomains); a
+# wrong max-age locks users out of the HTTP site for a year.
+# <IfModule mod_headers.c>
+#   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+# </IfModule>
+
+# Deny every dotfile and dot-directory (.htaccess, .env*, .git*, editor and
+# credential files). `.well-known` is exempt: ACME HTTP-01 and similar
+# well-known endpoints may live there. The rewrite rule is the primary control
+# because it also sees intermediate directories; FilesMatch is the fallback
+# when mod_rewrite is unavailable and covers direct dotfiles.
+<FilesMatch "^\.(?!well-known(?:$|\.))">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # `[F]` stops here, before the reader rewrite can turn `/.env` into the shell.
+  RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F]
+
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^read/(?!offline(?:/|$)).*$ /read/offline/index.html [L]
+</IfModule>
