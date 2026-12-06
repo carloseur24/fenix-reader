@@ -24,7 +24,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22.14.0'
+          node-version: '22.23.4'
           cache: npm
 
       # Never `npm install` in CI: the lockfile is the supply-chain boundary.
@@ -49,19 +49,15 @@ jobs:
       - name: Install Chrome for Playwright
         run: npx playwright install --with-deps chrome
 
-      # globalSetup generates the EPUB corpus from a sibling Python venv. The
-      # platform spec never opens a book, so an empty marker is enough to let
-      # the config boot in a clean checkout.
-      - name: Seed fixture marker (security spec only)
-        run: >-
-          node -e "const fs=require('node:fs');
-          fs.mkdirSync('tests/fixtures/generated',{recursive:true});
-          fs.writeFileSync('tests/fixtures/generated/three-chapter.epub','')"
-
+      # The platform spec never opens a book, so it does not need the Python
+      # fixture corpus. RR_SKIP_FIXTURES keeps globalSetup from invoking the
+      # sibling venv in a clean checkout.
       # No PUBLIC_E2E here: this spec asserts the production bundle has no
       # Playwright hooks. test:e2e (the full suite) builds the e2e artifact.
       - name: Security platform e2e
         run: npm run test:e2e:security
+        env:
+          RR_SKIP_FIXTURES: '1'
 
       - name: Upload Playwright report on failure
         if: failure()
