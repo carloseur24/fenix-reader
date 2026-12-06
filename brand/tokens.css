@@ -1,0 +1,31 @@
+/* ==========================================================================
+   fenixReader brand tokens — reference values
+   --------------------------------------------------------------------------
+   Copied from the supplied kit (`fenixReader-brand-kit/brand/BRAND_TOKENS.css`)
+   with the Google Fonts `@import` removed: the app self-hosts IBM Plex Sans and
+   IBM Plex Mono through @fontsource.
+
+   These are REFERENCE VALUES, not the app's runtime source of truth. The app
+   reads `src/styles/tokens.css` (`--fr-*`, `--font-*`, `--space-*`). Keep the
+   two in sync when the identity changes.
+   ========================================================================== */
+
+:root {
+  --fr-navy: #071836;
+  --fr-navy-deep: #040B1A;
+  --fr-gold: #D9B15F;
+  --fr-gold-dark: #C5953D;
+  --fr-white: #FFFFFF;
+  --fr-surface-light: #F8FAFC;
+  --fr-border-light: #E2E8F0;
+  --fr-font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --fr-radius: 0px;
+}
+
+.fr-wordmark {
+  font-family: var(--fr-font-sans);
+  letter-spacing: -0.02em;
+  color: var(--fr-navy);
+}
+.fr-wordmark-fenix { font-weight: 400; }
+.fr-wordmark-reader { font-weight: 600; }
