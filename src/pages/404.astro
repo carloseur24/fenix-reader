@@ -1,0 +1,16 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+---
+
+<AppShell titleKey="meta.notFoundTitle" section="404">
+  <div class="placeholder">
+    <p class="placeholder__kicker">404</p>
+    <h1 class="placeholder__title" data-i18n="meta.notFoundHeading">
+      This page is not on the shelf.
+    </h1>
+    <p class="placeholder__body" data-i18n="meta.notFoundBody">
+      Open the library and pick a book instead.
+    </p>
+    <p><a href="/" data-i18n="meta.notFoundBack">Back to the library</a></p>
+  </div>
+</AppShell>
