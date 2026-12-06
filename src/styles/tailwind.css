@@ -1,0 +1,62 @@
+/*
+ * fenixReader — Tailwind v4, CSS-first.
+ * Utilities read the same custom properties as tokens.css, so they follow the
+ * active theme (paper / sepia / night) without a second palette.
+ *
+ * Intended use for NEW markup only — existing components keep their CSS files:
+ *   <p class="text-sm text-ink-soft">meta</p>
+ *   <section class="bg-paper text-ink font-sans">…</section>
+ *   <span class="text-accent-text">accent-tinted text (never bare --accent)</span>
+ *   <div class="rounded-none border border-rule">…</div>
+ */
+@import "tailwindcss";
+
+/* Force the documented utility set into the build even though no JSX uses it
+   yet; Tailwind otherwise emits only classes found by its scanner. */
+@source inline("text-2xs text-xs text-sm text-base text-lg text-xl text-2xl text-3xl bg-paper bg-paper-sunk text-ink text-ink-soft text-accent text-accent-text border-rule font-sans font-mono rounded-none");
+
+@theme {
+  /* Brand surfaces and ink (theme-reactive). */
+  --color-paper: var(--paper);
+  --color-paper-sunk: var(--paper-sunk);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-navy: var(--fr-navy);
+  --color-navy-deep: var(--fr-navy-deep);
+  --color-gold: var(--fr-gold);
+  --color-gold-dark: var(--fr-gold-dark);
+
+  /* Chrome type. Book faces come from FONTS, never from here. */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo,
+    monospace;
+
+  /* One UI scale (rem, 16px root). Mirrors tokens.css; keep the two in step. */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.35;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.35;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.2;
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-body: 1.6;
+  --leading-loose: 1.75;
+
+  --radius-none: 0px;
+}
