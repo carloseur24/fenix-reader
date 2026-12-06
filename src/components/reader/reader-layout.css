@@ -1,0 +1,83 @@
+/* Shared reader layout controls ------------------------------------------- */
+
+.rr-nav {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) 0 var(--space-1);
+}
+
+.rr-nav__field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rr-nav__label {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.rr-nav__seg {
+  display: flex;
+  gap: 0;
+  overflow: hidden;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.rr-nav__option {
+  appearance: none;
+  flex: 1 1 0;
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.rr-nav__option + .rr-nav__option {
+  border-left: var(--hairline) solid var(--rule);
+}
+
+.rr-nav__option:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.rr-nav__option:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.rr-nav__option[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.rr-nav__option[aria-pressed='true']:disabled {
+  opacity: 1;
+  background: var(--paper-sunk);
+  color: var(--ink-soft);
+}
+
+.rr-nav__note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* In the appearance panel the group already supplies its own spacing. */
+.appearance__group--layout .rr-nav {
+  padding: 0;
+  gap: var(--space-3);
+}
