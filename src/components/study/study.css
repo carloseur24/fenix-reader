@@ -1,0 +1,222 @@
+/* ==========================================================================
+   Study shell — header, four-view nav and one scroll region
+   --------------------------------------------------------------------------
+   The spacing/surface tokens live in styles/global.css (`--study-*`). This
+   file uses that spacing/surface scale so 390px and 1440px keep the same
+   rhythm.
+   ========================================================================== */
+
+.study-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--paper);
+}
+
+.study-shell__head {
+  flex: none;
+  display: grid;
+  gap: var(--study-space-1);
+  padding: var(--study-space-4) var(--study-space-5) var(--study-space-3);
+  border-bottom: var(--study-border);
+}
+
+.study-shell__title {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The only scroll region in the rail. Header and nav are outside it. */
+.study-shell__view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--study-space-5);
+}
+
+.study-shell__view:focus-visible {
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+/* --------------------------------------------------------------------------
+   Four-view tablist
+   -------------------------------------------------------------------------- */
+
+.study-nav {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: var(--study-space-1);
+  padding: 0 var(--study-space-2);
+  border-bottom: var(--study-border);
+  background: var(--study-surface);
+}
+
+.study-nav__tab {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--study-space-2);
+  min-width: 0;
+  padding: var(--study-space-3) var(--study-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+  line-height: var(--leading-tight);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.study-nav__tab:hover {
+  color: var(--ink);
+}
+
+.study-nav__tab[aria-selected='true'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.study-nav__tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  right: var(--study-space-2);
+  bottom: 0;
+  left: var(--study-space-2);
+  height: var(--hairline-strong);
+  background: var(--accent-text);
+}
+
+.study-nav__tab:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.study-nav__icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.study-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 28rem) {
+  .study-nav__tab {
+    flex-direction: column;
+    gap: var(--study-space-1);
+    padding: var(--study-space-2) var(--study-space-1);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Phase 2 stubs and the missing-book state
+   -------------------------------------------------------------------------- */
+
+.study-stub {
+  display: grid;
+  gap: var(--study-space-3);
+  max-width: 46ch;
+}
+
+.study-stub__title {
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.study-stub__body {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.study-empty {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: center;
+  justify-items: start;
+  gap: var(--study-space-3);
+  min-height: 0;
+  padding: var(--study-space-5);
+}
+
+.study-empty__sentence {
+  max-width: 38ch;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.study-empty__link {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* --------------------------------------------------------------------------
+   Per-view error boundary
+   -------------------------------------------------------------------------- */
+
+.study-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--study-space-3);
+  padding: var(--study-space-5);
+  border: var(--study-border);
+  background: var(--study-surface);
+}
+
+.study-error__message {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.study-error__retry {
+  appearance: none;
+  padding: var(--study-space-2) var(--study-space-4);
+  border: var(--study-border);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.study-error__retry:hover {
+  background: var(--paper);
+  color: var(--accent-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-nav__tab {
+    transition: none;
+  }
+}
