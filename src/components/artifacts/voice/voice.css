@@ -1,0 +1,251 @@
+/* ==========================================================================
+   Dictation controls (Phase 11)
+   --------------------------------------------------------------------------
+   Normal flow inside the note composer, between the textarea and the Save row.
+   No overlays and no fixed heights except the capped interim preview, which is
+   what keeps Save reachable on a phone while a paragraph is still provisional.
+   ========================================================================== */
+
+.dictation {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.dictation__interim {
+  max-height: 3.9em;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  /* The final text lands in the textarea; this is a preview, not the note. */
+  white-space: pre-wrap;
+}
+
+.dictation__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 30px;
+}
+
+.dictation__mic {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.dictation__mic:hover:not(:disabled) {
+  background: var(--paper);
+}
+
+.dictation__mic[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.dictation__mic[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.dictation__mic:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dictation__mic:focus-visible,
+.dictation__dismiss:focus-visible,
+.dictation__lang:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.dictation__glyph {
+  flex: none;
+}
+
+/* A three-bar pulse, not a waveform: no AudioContext was opened for this. */
+.dictation__meter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.dictation__meter > span {
+  width: 2px;
+  height: 3px;
+  border-radius: 0;
+  background: var(--ink-soft);
+  transition: height var(--dur-fast) var(--ease-out);
+}
+
+.dictation__meter.is-live > span {
+  background: var(--accent);
+  animation: dictation-pulse 720ms var(--ease-out) infinite alternate;
+}
+
+.dictation__meter.is-live > span:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.dictation__meter.is-live > span:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+@keyframes dictation-pulse {
+  from {
+    height: 3px;
+  }
+  to {
+    height: 11px;
+  }
+}
+
+.dictation__time {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.dictation__lang {
+  flex: 0 1 auto;
+  max-width: 132px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 3px 4px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
+.dictation__lang:disabled {
+  opacity: 0.5;
+}
+
+.dictation__error {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--accent);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.dictation__dismiss {
+  appearance: none;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.dictation__notice {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+.dictation__privacy {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+.dictation__privacy--warn {
+  color: var(--accent-text);
+}
+
+/* Shown instead of the controls when the browser has no recognizer. */
+.note-composer__dictation-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+/* The "VOICE" badge already exists on the note card; this adds the speaking
+   mark without editing Phase 9's component. Three bars of equal width, one
+   raised, reads as a level meter at 8 px and inherits the badge's ink. */
+.artifact-badge::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 5px;
+  margin-inline-end: 3px;
+  vertical-align: -1px;
+  background: currentColor;
+  box-shadow:
+    2px 1px 0 0 currentColor,
+    4px 0 0 0 currentColor;
+}
+
+@media (max-width: 640px) {
+  /* Two lines of provisional text, so the Save row stays within thumb reach. */
+  .dictation__interim {
+    max-height: 2.9em;
+    font-size: var(--text-sm);
+  }
+
+  .dictation__lang {
+    max-width: 108px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation__meter.is-live > span {
+    animation: none;
+    height: 8px;
+  }
+
+  .dictation__mic {
+    transition: none;
+  }
+}
