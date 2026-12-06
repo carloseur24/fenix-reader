@@ -1,0 +1,44 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import Reader from '../../components/epub/Reader.tsx';
+import PdfReader from '../../components/pdf/PdfReader.tsx';
+import AppearancePanel from '../../components/appearance/AppearancePanel.tsx';
+import StudyRail from '../../components/study/StudyRail.tsx';
+import PlayerBar from '../../components/player/PlayerBar.tsx';
+
+/**
+ * Static output: a dynamic route is prerendered, so this file builds ONE HTML
+ * shell at /read/offline. Every /read/<id> is answered by that same shell:
+ *   - in dev, by the Vite rewrite in astro.config.mjs;
+ *   - in production, by the host rewrite in public/_redirects / .htaccess
+ *     (see README), or by the service worker navigateFallback when offline.
+ * The book id therefore comes from the address bar at runtime, never from
+ * Astro.params — see src/lib/navigation.ts.
+ *
+ * Every island below is mounted here for the whole plan: later phases replace
+ * the component file inside their own directory, never this page. Reader and
+ * PdfReader both receive the id and must return null unless the stored book's
+ * kind is theirs.
+ */
+export function getStaticPaths() {
+  return [{ params: { id: 'offline' } }];
+}
+
+const { id = '' } = Astro.params;
+const bookId = id === 'offline' ? '' : id;
+---
+
+<AppShell titleKey="meta.readTitle" section="Reading" rail reader>
+  <div class="reader-stage">
+    <Reader client:only="react" bookId={bookId} />
+    <PdfReader client:only="react" bookId={bookId} />
+    <AppearancePanel client:only="react" />
+    <PlayerBar client:only="react" />
+  </div>
+
+  <Fragment slot="rail">
+    {/* One island owns the rail body: StudyRail resolves the book and mounts
+        StudyShell, whose active view is the only scroll region. */}
+    <StudyRail client:only="react" bookId={bookId} />
+  </Fragment>
+</AppShell>
