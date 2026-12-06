@@ -1,0 +1,793 @@
+---
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
+import '../styles/tokens.css';
+import '../styles/tailwind.css';
+import '../styles/global.css';
+import Wordmark from '../components/brand/Wordmark.astro';
+import { t, type MessageKey } from '../i18n';
+
+interface Props {
+  /** Literal document-title text. Kept as a fallback for callers with no key. */
+  title?: string;
+  /**
+   * Message key for the document title, e.g. `meta.shelfTitle`. Preferred over
+   * `title`: it is resolved server-side for the first paint and annotated with
+   * `data-i18n`, so `applyStaticTranslations()` rewrites `document.title` when
+   * the locale changes.
+   */
+  titleKey?: MessageKey;
+  /** Retained for callers, but the header no longer renders a section label. */
+  section?: string;
+  /** Render the resizable study rail (and its mobile full-height sheet form). */
+  rail?: boolean;
+  /**
+   * Reading route only. On a phone the measured column is dropped, the reader
+   * owns the viewport, and all reader chrome moves behind one settings button.
+   * At >= 1024px the page keeps the two-pane, measured-column layout.
+   */
+  reader?: boolean;
+}
+
+const {
+  title,
+  titleKey: titleKeyProp,
+  section = 'fenixReader',
+  rail = false,
+  reader = false,
+} = Astro.props;
+// The route names the key; the literal is only mapped for legacy callers.
+const titleKey: MessageKey =
+  titleKeyProp ??
+  (title === 'Library'
+    ? 'meta.shelfTitle'
+    : title === 'Read'
+      ? 'meta.readTitle'
+      : title === 'Not found'
+        ? 'meta.notFoundTitle'
+        : 'meta.appName');
+// Server-side resolution paints the right language in the built HTML; the
+// `data-i18n` annotation below takes over on the client.
+const documentTitle = t(titleKey);
+// `section` is intentionally no longer rendered, so no sectionKey is computed.
+---
+
+<!doctype html>
+<html lang="en" data-theme="sepia">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title data-i18n={titleKey}>{documentTitle}</title>
+    <meta
+      name="description"
+      data-i18n-content="meta.description"
+      content="An offline-first reader: your EPUB and PDF library with a study rail."
+    />
+    <meta name="theme-color" content="#F6F2E9" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!--
+      Header-stripping hosts only: if this document is framed, break out to the
+      same URL at top level. The EPUB rendition loads book XHTML, never this
+      layout, so pagination inside `.rr-epub__viewer iframe` is unaffected.
+      A cross-origin ancestor refuses the write; CSP `frame-ancestors 'none'`
+      and X-Frame-Options are the primary controls.
+    -->
+    <script is:inline>
+      (() => {
+        try {
+          if (window.top && window.top !== window.self) {
+            window.top.location.replace(window.location.href);
+          }
+        } catch (error) {
+          /* Cross-origin ancestor: the browser blocks the navigation. */
+        }
+      })();
+    </script>
+
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
+
+    <!-- iOS standalone. `default` keeps the status bar legible on sepia paper. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="fenixReader" />
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    <!--
+      No-flash theme: runs before the first paint and before any island.
+      Default is sepia; a first run on a dark OS starts on night. The stored
+      choice (set by Phase 4) always wins. Keep the key in sync with
+      THEME_STORAGE_KEY in src/lib/contracts/index.ts ('rr:theme').
+    -->
+    <script is:inline>
+      (() => {
+        var theme = 'sepia';
+        try {
+          var stored = localStorage.getItem('rr:theme');
+          if (stored === 'paper' || stored === 'sepia' || stored === 'night') {
+            theme = stored;
+          } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            theme = 'night';
+          }
+        } catch (error) {
+          /* Storage disabled: sepia is still a valid theme. */
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute(
+            'content',
+            theme === 'paper' ? '#FFFFFF' : theme === 'night' ? '#040B1A' : '#F6F2E9',
+          );
+        }
+      })();
+    </script>
+
+    <!--
+      No-flash rail state: restore the dragged width and the collapsed flag
+      before the first paint, or the reading column jumps once the resizer
+      script runs. Keep the keys in sync with RAIL_WIDTH_STORAGE_KEY and
+      RAIL_COLLAPSED_STORAGE_KEY in src/lib/contracts/index.ts.
+    -->
+    <script is:inline>
+      (() => {
+        try {
+          var stored = Number(localStorage.getItem('rr:rail-width'));
+          if (Number.isFinite(stored) && stored >= 240 && stored <= 2000) {
+            document.documentElement.style.setProperty(
+              '--rail-width-base',
+              Math.round(stored) + 'px',
+            );
+          }
+          if (localStorage.getItem('rr:rail-collapsed') === '1') {
+            document.documentElement.classList.add('rail-collapsed');
+          }
+        } catch (error) {
+          /* Storage disabled: the 40rem default still applies. */
+        }
+      })();
+    </script>
+
+    <script>
+      import '../pwa';
+    </script>
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main" data-i18n="a11y.skipToContent">Skip to content</a>
+
+    <div class:list={['app', rail && 'app--with-rail', reader && 'app--reader']}>
+      <main class="pane" id="main">
+        <header class="pane__head">
+          {
+            reader && (
+              <div class="reader-bar">
+                <a
+                  class="reader-bar__back"
+                  href="/"
+                  aria-label="Back to the shelf"
+                  data-i18n-aria="a11y.backToShelf"
+                >
+                  <span aria-hidden="true">←</span>
+                </a>
+                <p class="reader-bar__status" data-reader-status data-i18n="nav.reading">
+                  Reading
+                </p>
+                <button
+                  type="button"
+                  class="reader-bar__study"
+                  data-sheet-toggle
+                  aria-controls="rail"
+                  aria-expanded="false"
+                  data-i18n="nav.study"
+                >
+                  Study
+                </button>
+                <button
+                  type="button"
+                  class="reader-bar__settings"
+                  data-reader-settings
+                  aria-controls="reader-settings"
+                  aria-expanded="false"
+                  aria-label="Reading settings"
+                  data-i18n-aria="a11y.readingSettings"
+                >
+                  <span aria-hidden="true">⋯</span>
+                </button>
+              </div>
+            )
+          }
+          <div class="pane__identity">
+            <a
+              class="brand"
+              href="/"
+              aria-label="fenixReader home"
+              data-i18n-aria="a11y.home"
+            >
+              <Wordmark size="sm" />
+            </a>
+          </div>
+          <div class="pane__actions">
+            <slot name="head" />
+          </div>
+        </header>
+        <div class="pane__body">
+          <slot />
+        </div>
+      </main>
+
+      {
+        rail && (
+          <>
+            <aside
+              class="rail"
+              id="rail"
+              data-rail
+              aria-label="Study rail"
+              data-i18n-aria="a11y.studyRail"
+            >
+              <div
+                class="rail__resizer"
+                data-rail-resizer
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize study rail"
+                data-i18n-aria="a11y.resizeStudyRail"
+                aria-valuemin="480"
+                aria-valuemax="640"
+                aria-valuenow="640"
+                tabindex="0"
+                title="Drag or use the arrow keys to resize; double-click to collapse"
+                data-i18n-title="a11y.resizeStudyRailHint"
+              ></div>
+              <div class="rail__sheet-head">
+                <button
+                  type="button"
+                  class="rail__close"
+                  data-sheet-grab
+                  aria-label="Close study rail"
+                  data-i18n-aria="a11y.closeStudyRail"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+              <div class="rail__body">
+                <slot name="rail" />
+              </div>
+            </aside>
+
+            <div class="sheet-backdrop" data-sheet-backdrop hidden />
+
+            <button
+              type="button"
+              class="rail-fab"
+              data-sheet-toggle
+              aria-controls="rail"
+              aria-expanded="false"
+            >
+              <span class="rail-fab__dot" aria-hidden="true" />
+              <span data-i18n="nav.study">Study</span>
+            </button>
+          </>
+        )
+      }
+    </div>
+
+    {
+      reader && (
+        <>
+          <div class="reader-sheet__scrim" data-reader-scrim hidden />
+          <section
+            class="reader-sheet"
+            id="reader-settings"
+            data-reader-sheet
+            aria-label="Reading settings"
+            data-i18n-aria="a11y.readingSettings"
+            aria-hidden="true"
+          >
+            <header class="reader-sheet__head">
+              <p class="reader-sheet__title" data-i18n="nav.readingSettings">
+                Reading settings
+              </p>
+              <button
+                type="button"
+                class="reader-sheet__close"
+                data-reader-close
+                aria-label="Close settings"
+                data-i18n-aria="a11y.closeSettings"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </header>
+
+            <div id="reader-nav-slot" data-reader-nav-slot></div>
+
+            <button
+              type="button"
+              class="reader-sheet__row"
+              data-reader-appearance
+              data-appearance-handoff
+            >
+              <span data-i18n="nav.appearanceAndTheme">Appearance &amp; theme</span>
+              <span class="reader-sheet__value" aria-hidden="true">
+                Aa
+              </span>
+            </button>
+          </section>
+        </>
+      )
+    }
+
+    <script>
+      // Mobile study sheet. The same <aside> is the desktop rail, so the rail
+      // body (and its islands) is never mounted twice. Every
+      // `[data-sheet-toggle]` opens the same sheet: the reader bar's Study
+      // button and the floating fallback share this path.
+      const rail = document.querySelector<HTMLElement>('[data-rail]');
+      const backdrop = document.querySelector<HTMLElement>('[data-sheet-backdrop]');
+      const toggles = Array.from(document.querySelectorAll('[data-sheet-toggle]'));
+      const closeButton = document.querySelector('[data-sheet-grab]');
+
+      if (rail && backdrop && toggles.length > 0) {
+        const mq = window.matchMedia('(max-width: 1023px)');
+        let lastFocus = null;
+        let previousOverflow = '';
+
+        const isOpen = () => rail.classList.contains('is-open');
+
+        const setToggleState = (open) => {
+          for (const toggle of toggles) toggle.setAttribute('aria-expanded', String(open));
+        };
+
+        const focusables = () => {
+          const selector =
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+          return Array.from(rail.querySelectorAll(selector)).filter(
+            (node): node is HTMLElement =>
+              node instanceof HTMLElement &&
+              (node.offsetParent !== null || node === document.activeElement),
+          );
+        };
+
+        const setOpen = (open) => {
+          if (!mq.matches || open === isOpen()) return;
+          rail.classList.toggle('is-open', open);
+          backdrop.hidden = !open;
+          setToggleState(open);
+
+          if (open) {
+            lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            previousOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            rail.removeAttribute('aria-hidden');
+            rail.setAttribute('role', 'dialog');
+            rail.setAttribute('aria-modal', 'true');
+            rail.inert = false;
+            requestAnimationFrame(() => {
+              if (!isOpen()) return;
+              const first = focusables()[0];
+              first?.focus();
+            });
+          } else {
+            document.body.style.overflow = previousOverflow;
+            rail.setAttribute('aria-hidden', 'true');
+            rail.removeAttribute('role');
+            rail.removeAttribute('aria-modal');
+            rail.inert = true;
+            if (lastFocus) lastFocus.focus();
+            lastFocus = null;
+          }
+        };
+
+        const openSheet = () => {
+          // Two overlays may not own the same phone screen: close the reading
+          // settings before the full-height study sheet takes over.
+          const settingsButton = document.querySelector('[data-reader-settings]');
+          if (
+            document.documentElement.classList.contains('reader-settings-open') &&
+            settingsButton instanceof HTMLElement
+          ) {
+            settingsButton.click();
+          }
+          setOpen(true);
+        };
+
+        const syncMode = () => {
+          if (!mq.matches) {
+            const wasOpen = isOpen();
+            rail.classList.remove('is-open');
+            rail.removeAttribute('aria-hidden');
+            rail.removeAttribute('role');
+            rail.removeAttribute('aria-modal');
+            rail.inert = false;
+            backdrop.hidden = true;
+            setToggleState(false);
+            if (wasOpen) document.body.style.overflow = previousOverflow;
+            return;
+          }
+          if (!isOpen()) {
+            rail.setAttribute('aria-hidden', 'true');
+            rail.inert = true;
+            backdrop.hidden = true;
+            setToggleState(false);
+          }
+        };
+
+        for (const toggle of toggles) toggle.addEventListener('click', openSheet);
+        backdrop.addEventListener('click', () => setOpen(false));
+        if (closeButton) closeButton.addEventListener('click', () => setOpen(false));
+
+        document.addEventListener('keydown', (event) => {
+          if (!isOpen()) return;
+
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setOpen(false);
+            return;
+          }
+
+          if (event.key !== 'Tab') return;
+
+          const list = focusables();
+          if (list.length === 0) {
+            event.preventDefault();
+            return;
+          }
+
+          const first = list[0];
+          const last = list[list.length - 1];
+          const active = document.activeElement;
+
+          if (event.shiftKey) {
+            if (active === first || !rail.contains(active)) {
+              event.preventDefault();
+              last.focus();
+            }
+            return;
+          }
+
+          if (active === last || !rail.contains(active)) {
+            event.preventDefault();
+            first.focus();
+          }
+        });
+
+        // A link inside the rail moves the reader: close the sheet first.
+        rail.addEventListener('click', (event) => {
+          if (!mq.matches) return;
+          if (event.target instanceof Element && event.target.closest('a[href]')) setOpen(false);
+        });
+
+        mq.addEventListener('change', syncMode);
+        syncMode();
+      }
+    </script>
+
+    <script>
+      import { RAIL_COLLAPSED_STORAGE_KEY, RAIL_WIDTH_STORAGE_KEY } from '../lib/contracts';
+      import { t } from '../i18n';
+
+      // Desktop rail seam. Pointer, keyboard and double-click share one
+      // clamp/persist path; only `--rail-width-base` moves, and the clamp in
+      // tokens.css remains the final word, so no stored value can escape the
+      // 30–40rem range. Collapsing only hides the rail: the same seam re-docks
+      // to the window edge and the reader reflows into the freed column.
+      const rail = document.querySelector('[data-rail]');
+      const resizer = document.querySelector('[data-rail-resizer]');
+
+      if (rail instanceof HTMLElement && resizer instanceof HTMLElement) {
+        const root = document.documentElement;
+        const wide = window.matchMedia('(min-width: 1024px)');
+        const DEFAULT_REM = 40;
+        const MIN_REM = 30;
+        const MAX_REM = 40;
+
+        const rem = () => parseFloat(getComputedStyle(root).fontSize) || 16;
+        const width = () => rail.getBoundingClientRect().width;
+        const collapsed = () => root.classList.contains('rail-collapsed');
+
+        const bounds = () => ({ min: MIN_REM * rem(), max: MAX_REM * rem() });
+
+        const baseWidth = () => {
+          const stored = parseFloat(root.style.getPropertyValue('--rail-width-base'));
+          const { min, max } = bounds();
+          const fallback = Number.isFinite(stored) ? stored : DEFAULT_REM * rem();
+          return Math.min(max, Math.max(min, fallback));
+        };
+
+        const paint = () => {
+          const { min, max } = bounds();
+          resizer.setAttribute('aria-valuemin', String(Math.round(min)));
+          resizer.setAttribute('aria-valuemax', String(Math.round(max)));
+          // Collapsed reads 0; report the width the seam will restore instead.
+          const now = collapsed() ? baseWidth() : width();
+          resizer.setAttribute('aria-valuenow', String(Math.round(now)));
+        };
+
+        // The static translator reads these attributes, so a locale change
+        // rewrites whichever label the current state needs.
+        const paintLabels = () => {
+          const keys = (collapsed()
+            ? { aria: 'a11y.expandStudyRail', title: 'a11y.expandStudyRailHint' }
+            : { aria: 'a11y.resizeStudyRail', title: 'a11y.resizeStudyRailHint' }) as const;
+          resizer.dataset.i18nAria = keys.aria;
+          resizer.dataset.i18nTitle = keys.title;
+          resizer.setAttribute('aria-label', t(keys.aria));
+          resizer.setAttribute('title', t(keys.title));
+        };
+
+        const setCollapsed = (next: boolean) => {
+          root.classList.toggle('rail-collapsed', next);
+          try {
+            if (next) localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, '1');
+            else localStorage.removeItem(RAIL_COLLAPSED_STORAGE_KEY);
+          } catch {
+            // Private mode: the state still holds for this session.
+          }
+          paint();
+          paintLabels();
+        };
+
+        const apply = (next: number) => {
+          const { min, max } = bounds();
+          const clamped = Math.round(Math.min(max, Math.max(min, next)));
+          root.style.setProperty('--rail-width-base', `${clamped}px`);
+          paint();
+        };
+
+        const persist = () => {
+          const base = parseFloat(root.style.getPropertyValue('--rail-width-base'));
+          const widthPx = Number.isFinite(base) ? base : DEFAULT_REM * rem();
+          try {
+            localStorage.setItem(RAIL_WIDTH_STORAGE_KEY, String(Math.round(widthPx)));
+          } catch {
+            // Private mode: the width still holds for this session.
+          }
+        };
+
+        let dragging = false;
+        let moved = false;
+
+        resizer.addEventListener('pointerdown', (event) => {
+          if (!wide.matches || event.button !== 0) return;
+          // Collapsed, the seam has no width to drag: the click expands it.
+          if (collapsed()) return;
+          dragging = true;
+          moved = false;
+          resizer.setPointerCapture(event.pointerId);
+          resizer.dataset.resizing = 'true';
+          root.classList.add('is-resizing-rail');
+          event.preventDefault();
+        });
+
+        resizer.addEventListener('pointermove', (event) => {
+          if (!dragging) return;
+          moved = true;
+          apply(rail.getBoundingClientRect().right - event.clientX);
+        });
+
+        const endDrag = (event: PointerEvent) => {
+          if (!dragging) return;
+          dragging = false;
+          if (resizer.hasPointerCapture(event.pointerId)) {
+            resizer.releasePointerCapture(event.pointerId);
+          }
+          delete resizer.dataset.resizing;
+          root.classList.remove('is-resizing-rail');
+          // A press without a drag is not a choice: keep the stored preference.
+          if (moved) persist();
+        };
+
+        resizer.addEventListener('pointerup', endDrag);
+        resizer.addEventListener('pointercancel', endDrag);
+
+        resizer.addEventListener('click', () => {
+          if (wide.matches && collapsed()) setCollapsed(false);
+        });
+
+        resizer.addEventListener('keydown', (event) => {
+          if (!wide.matches) return;
+
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setCollapsed(!collapsed());
+            return;
+          }
+
+          if (collapsed()) return;
+
+          const step = (event.shiftKey ? 4 : 1) * rem();
+          const { min, max } = bounds();
+          let next: number | null = null;
+
+          if (event.key === 'ArrowLeft') next = width() + step;
+          else if (event.key === 'ArrowRight') next = width() - step;
+          else if (event.key === 'Home') next = min;
+          else if (event.key === 'End') next = max;
+
+          if (next === null) return;
+          event.preventDefault();
+          apply(next);
+          persist();
+        });
+
+        resizer.addEventListener('dblclick', () => {
+          if (wide.matches && !collapsed()) setCollapsed(true);
+        });
+
+        window.addEventListener('resize', paint, { passive: true });
+        paint();
+        paintLabels();
+      }
+    </script>
+
+    <script>
+      import { subscribeLocale, t } from '../i18n';
+
+      // Reader chrome on a phone. The toolbar rendered by the reader island is
+      // the sheet body (positioned by reader.css / pdf-reader.css); this script
+      // owns the single settings button that reveals it and the Appearance
+      // entry. The study sheet has its own reader-bar button and focus trap.
+      // Nothing is rebuilt, nothing is duplicated.
+      const settingsButton = document.querySelector('[data-reader-settings]');
+      const settingsSheet = document.querySelector('[data-reader-sheet]');
+
+      if (settingsButton && settingsSheet) {
+        const root = document.documentElement;
+        const scrim = document.querySelector('[data-reader-scrim]');
+        const closeButton = settingsSheet.querySelector('[data-reader-close]');
+        const appearanceButton = settingsSheet.querySelector('[data-reader-appearance]');
+        const wide = window.matchMedia('(min-width: 1024px)');
+        let open = false;
+
+        const toolbar = () => document.querySelector('.rr-epub__bar, .pdf-bar');
+
+        // The sheet sits above the toolbar, whose height changes between the
+        // EPUB and PDF bars (and when the PDF bar wraps). Measure it, never
+        // guess: a hard-coded offset either overlaps or floats.
+        const measureToolbar = () => {
+          const node = toolbar();
+          const height = node ? node.getBoundingClientRect().height : 0;
+          root.style.setProperty('--reader-bar-h', `${Math.round(height)}px`);
+        };
+
+        const setOpen = (next) => {
+          if (next === open) return;
+          open = next;
+          root.classList.toggle('reader-settings-open', next);
+          settingsButton.setAttribute('aria-expanded', String(next));
+          settingsSheet.setAttribute('aria-hidden', String(!next));
+          if ('inert' in settingsSheet) settingsSheet.inert = !next;
+          if (scrim) scrim.hidden = !next;
+
+          if (next) {
+            measureToolbar();
+            const focusTarget =
+              closeButton instanceof HTMLElement ? closeButton : settingsSheet;
+            requestAnimationFrame(() => focusTarget.focus());
+          } else {
+            settingsButton.focus();
+          }
+        };
+
+        settingsSheet.setAttribute('aria-hidden', 'true');
+        if ('inert' in settingsSheet) settingsSheet.inert = true;
+
+        settingsButton.addEventListener('click', () => setOpen(!open));
+        closeButton?.addEventListener('click', () => setOpen(false));
+        scrim?.addEventListener('click', () => setOpen(false));
+
+        document.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape' || !open) return;
+          event.preventDefault();
+          setOpen(false);
+        });
+
+        // The appearance entry hands control to UI that is already mounted.
+        // The sheet has to close first so the panel is not under the scrim.
+        appearanceButton?.addEventListener('click', () => {
+          setOpen(false);
+          document.querySelector('.appearance__trigger')?.click();
+        });
+
+        window.addEventListener('resize', () => {
+          if (open) measureToolbar();
+        });
+
+        if (typeof ResizeObserver !== 'undefined' && toolbar()) {
+          new ResizeObserver(() => {
+            if (open) measureToolbar();
+          }).observe(toolbar());
+        }
+
+        wide.addEventListener('change', (event) => {
+          if (event.matches) setOpen(false);
+        });
+      }
+
+      // The slim head shows the chapter and the percent. Both live inside the
+      // reader island, which is owned by another phase: mirror the text, do
+      // not ask it for a new API (ReaderHandle is frozen). Only the static
+      // label is ours to translate; chapter and percent stay the island's.
+      //
+      // The <p> is annotated `data-i18n="nav.reading"`, so
+      // `applyStaticTranslations()` can repaint it on its own — and that pass
+      // is async (dynamic import), which means it may land *after* this script
+      // has written the chapter. The observer below therefore watches the
+      // status node itself and re-composes, so the last writer is always the
+      // composer and the label can never flip back to a stale language.
+      const status = document.querySelector('[data-reader-status]');
+      const stage = document.querySelector('.reader-stage');
+
+      if (status) {
+        let queued = false;
+
+        /** Translated idle label or the reader's own `chapter · percent`. */
+        const composeStatus = () => {
+          const label = t('nav.reading');
+
+          if (!stage) return label;
+
+          const epub = stage.querySelector('.rr-epub');
+
+          if (epub) {
+            const chapter = epub.querySelector('.rr-epub__chapter')?.textContent?.trim() ?? '';
+            const percent = epub.querySelector('.rr-epub__percent')?.textContent?.trim() ?? '';
+            return [chapter, percent].filter(Boolean).join(' · ') || label;
+          }
+
+          const pdf = stage.querySelector('.pdf-reader');
+          return pdf?.querySelector('.pdf-bar__page')?.textContent?.trim() || label;
+        };
+
+        const readStatus = () => {
+          queued = false;
+          const next = composeStatus();
+          if (next !== status.textContent) status.textContent = next;
+        };
+
+        const schedule = () => {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(readStatus);
+        };
+
+        readStatus();
+
+        if (stage) {
+          new MutationObserver(schedule).observe(stage, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+          });
+        }
+
+        // Self-healing: if anything else (a static translation pass) rewrites
+        // this node, recompose on the next frame. Terminates because
+        // readStatus only writes when the text differs.
+        new MutationObserver(schedule).observe(status, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+
+        // Repaint on language change: `t()` reads the active locale, so the
+        // label follows the picker. `bootI18n` runs its static pass
+        // synchronously inside this same emit (so it overwrites this node with
+        // the idle label), and `setLocale` runs a second pass once its write
+        // settles; the macrotask below lands after both, making this composer
+        // the last writer. No second boot: src/pwa.ts owns bootI18n.
+        subscribeLocale(() => {
+          schedule();
+          setTimeout(readStatus, 0);
+        });
+      }
+    </script>
+  </body>
+</html>
