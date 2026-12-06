@@ -1,0 +1,40 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      astro:
+        patterns:
+          - astro
+          - '@astrojs/*'
+          - '@vite-pwa/*'
+          - '@tailwindcss/*'
+      react:
+        patterns:
+          - react
+          - react-dom
+          - '@types/react'
+          - '@types/react-dom'
+      testing:
+        patterns:
+          - vitest
+          - '@playwright/test'
+          - happy-dom
+          - fake-indexeddb
+    ignore:
+      # 0.4.x pulls the legacy xmldom line with its own advisory; the upgrade is
+      # tracked in Phase 7 of the security plan, not by an automatic bump.
+      - dependency-name: epubjs
+        versions: ['0.4.x']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
