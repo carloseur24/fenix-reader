@@ -1,0 +1,136 @@
+/* ==========================================================================
+   fenixReader design tokens — Fenixsoft VE
+   --------------------------------------------------------------------------
+   One source of truth for the shelf, the reader chrome and the study rail.
+   The identity is IBM Plex on white/navy paper with a gold accent, squared
+   corners and hairline rules. `html[data-theme]` is set by the no-flash script
+   in AppShell.astro; the palette values below are mirrored in
+   `src/lib/contracts/index.ts` (THEMES) for code that needs them at runtime.
+
+   Gold is a surface colour, never text on light paper: `#D9B15F` on white is
+   ~2:1. Text that needs the accent hue uses `--accent-text`, a darkened gold
+   that clears 4.5:1 on every theme.
+   ========================================================================== */
+
+:root {
+  /* Brand --------------------------------------------------------------- */
+  --fr-navy: #071836;
+  --fr-navy-deep: #040B1A;
+  --fr-gold: #D9B15F;
+  --fr-gold-dark: #C5953D;
+  --fr-white: #FFFFFF;
+  --fr-surface: #F8FAFC;
+  --fr-border: #E2E8F0;
+
+  /* Type ------------------------------------------------------------------
+     `--font-serif` is the *book* face ONLY, chosen in the appearance panel
+     from FONTS. It has exactly two legitimate consumers:
+       1. the book rendition (EPUB iframe stylesheet / PDF text layer), and
+       2. the appearance panel's live font previews (appearance.css).
+     Chrome never uses it: chrome is IBM Plex Sans (`--font-sans`), and
+     figures/labels are IBM Plex Mono (`--font-mono`). */
+  --font-serif: 'Literata', 'Source Serif 4', Lora, Merriweather, Georgia,
+    'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo,
+    monospace;
+
+  /* Set from readability outward, not from the legacy 10–15px surface.
+     12px is the floor: iOS never zooms a 16px field, and nothing reads at 10. */
+  --text-2xs: 0.75rem; /* 12px  the floor: uppercase labels, meta, counters */
+  --text-xs: 0.8125rem; /* 13px  captions, secondary UI, dense table cells */
+  --text-sm: 0.9375rem; /* 15px  default small UI copy, list rows */
+  --text-base: 1rem; /* 16px  default UI copy, composer input, buttons */
+  --text-lg: 1.125rem; /* 18px  panel titles, emphasised rows */
+  --text-xl: 1.375rem; /* 22px  section headings */
+  --text-2xl: 1.75rem; /* 28px  page headings */
+  --text-3xl: 2.25rem; /* 36px  hero / display only */
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-body: 1.6;
+  --leading-loose: 1.75;
+  --tracking-tight: -0.015em;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+
+  /* Spacing: a 4 / 8 px scale. Everything else is a multiple. -------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* Layout ---------------------------------------------------------------- */
+  /* The study rail starts wide at 40rem and can be dragged down to 30rem.
+     AppShell writes the dragged width to `--rail-width-base`; the clamp stays
+     here so no stored value can escape the 30–40rem range. */
+  --rail-width-base: 40rem;
+  --rail-width: clamp(30rem, var(--rail-width-base), 40rem);
+  --measure: 68ch;
+  --gutter: clamp(16px, 4vw, 32px);
+  --radius: 0px;
+  --hairline: 1px;
+  --hairline-strong: 2px;
+
+  /* Motion ---------------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-slow: 260ms;
+
+  /* Focus ----------------------------------------------------------------- */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+}
+
+/* Sepia is the default: the first-run script only overrides it when the OS
+   prefers dark and the reader has not chosen a theme yet. */
+:root,
+html[data-theme='sepia'] {
+  color-scheme: light;
+  --paper: #F6F2E9;
+  --paper-sunk: #EDE7DA;
+  --ink: #071836;
+  --ink-soft: #4A5262;
+  --rule: #D9D1C1;
+  --accent: #D9B15F;
+  --accent-ink: #071836;
+  --accent-text: #7A5C16;
+  --shadow-sheet: 0 -18px 48px rgba(7, 24, 54, 0.18);
+}
+
+html[data-theme='paper'] {
+  color-scheme: light;
+  --paper: #FFFFFF;
+  --paper-sunk: #F8FAFC;
+  --ink: #071836;
+  --ink-soft: #475569;
+  --rule: #D8DEE4;
+  --accent: #D9B15F;
+  --accent-ink: #071836;
+  --accent-text: #8A6A1F;
+  --shadow-sheet: 0 -18px 48px rgba(7, 24, 54, 0.16);
+}
+
+html[data-theme='night'] {
+  color-scheme: dark;
+  --paper: #040B1A;
+  --paper-sunk: #081226;
+  --ink: #E8EDF5;
+  --ink-soft: #9AA7BE;
+  --rule: #1D2A42;
+  --accent: #D9B15F;
+  --accent-ink: #040B1A;
+  --accent-text: #E8C878;
+  --shadow-sheet: 0 -18px 48px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-slow: 0ms;
+  }
+}
