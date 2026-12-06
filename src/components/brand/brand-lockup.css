@@ -1,0 +1,127 @@
+/* ==========================================================================
+   fenixReader wordmark lockup
+   --------------------------------------------------------------------------
+   Shared by Wordmark.astro and Wordmark.tsx. The mark is type: `fenix` at 400
+   and `Reader` at 600, one run, tracking -0.02em. The isotipo sits to the left
+   (or above) with a fixed 0.5x cap-height clear space, expressed in em so the
+   lockup scales without a second set of numbers.
+
+   Tone:
+     data-tone="auto"  -> follows html[data-theme="night"]
+     data-tone="light" -> navy ink on a light surface
+     data-tone="dark"  -> near-white ink on a dark surface
+
+   The two <img> elements are always rendered and swapped with CSS: no JS, no
+   hydration, and the server output is theme-correct after the no-flash script.
+   ========================================================================== */
+
+.fr-wordmark {
+  --fr-wordmark-ink: #071836;
+  --fr-wordmark-gap: 0.35em; /* 0.5 x Plex cap height (~0.70em) */
+  --fr-wordmark-mark: 1.3em;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fr-wordmark-gap);
+  color: var(--fr-wordmark-ink);
+  font-family: var(--font-sans, 'IBM Plex Sans', system-ui, sans-serif);
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Sizes --------------------------------------------------------------- */
+
+.fr-wordmark--sm {
+  --fr-wordmark-mark: 1.25em;
+  font-size: 18px;
+}
+
+.fr-wordmark--md {
+  font-size: 22px;
+}
+
+.fr-wordmark--lg {
+  --fr-wordmark-mark: 1.35em;
+  font-size: 30px;
+}
+
+/* Isotipo ------------------------------------------------------------- */
+
+.fr-wordmark__mark {
+  display: block;
+  width: auto;
+  height: var(--fr-wordmark-mark);
+  flex: none;
+  user-select: none;
+}
+
+.fr-wordmark__mark--dark {
+  display: none;
+}
+
+.fr-wordmark[data-tone='dark'] {
+  --fr-wordmark-ink: #e8edf5;
+}
+
+.fr-wordmark[data-tone='dark'] .fr-wordmark__mark--light {
+  display: none;
+}
+
+.fr-wordmark[data-tone='dark'] .fr-wordmark__mark--dark {
+  display: block;
+}
+
+.fr-wordmark[data-tone='light'] .fr-wordmark__mark--light {
+  display: block;
+}
+
+.fr-wordmark[data-tone='light'] .fr-wordmark__mark--dark {
+  display: none;
+}
+
+html[data-theme='night'] .fr-wordmark[data-tone='auto'] {
+  --fr-wordmark-ink: #e8edf5;
+}
+
+html[data-theme='night'] .fr-wordmark[data-tone='auto'] .fr-wordmark__mark--light {
+  display: none;
+}
+
+html[data-theme='night'] .fr-wordmark[data-tone='auto'] .fr-wordmark__mark--dark {
+  display: block;
+}
+
+/* Wordmark text ------------------------------------------------------- */
+
+.fr-wordmark__text {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.fr-wordmark__fenix {
+  font-weight: 400;
+}
+
+.fr-wordmark__reader {
+  font-weight: 600;
+}
+
+/* Variants ------------------------------------------------------------ */
+
+.fr-wordmark--horizontal {
+  flex-direction: row;
+}
+
+.fr-wordmark--stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--fr-wordmark-gap);
+}
+
+.fr-wordmark--stacked .fr-wordmark__text {
+  justify-content: center;
+}
