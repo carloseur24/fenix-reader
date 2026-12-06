@@ -18,7 +18,13 @@ node_modules/
 !.env.example
 
 # Test artifacts
-tests/fixtures/generated/
+# The small EPUBs used by the unit and security suites are committed so CI can
+# run them from a clean checkout. The Python builder still owns the large and
+# optional corpus (fat PDFs, malformed zips, property books).
+tests/fixtures/generated/*
+!tests/fixtures/generated/*.epub
+!tests/fixtures/generated/README.md
+tests/fixtures/generated/malformed/
 tests/test-results/
 tests/report/
 /test-results/
