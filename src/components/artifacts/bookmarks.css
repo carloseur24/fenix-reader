@@ -1,0 +1,727 @@
+/* ==========================================================================
+   Bookmarks — the reference study surface
+   --------------------------------------------------------------------------
+   Uses the Phase 2 study scale only: 16px row padding, 12px row gaps, one
+   hairline border per surface and no second scroll region. The study shell
+   owns scrolling; nothing here sets overflow-y.
+   ========================================================================== */
+
+.bookmarks {
+  display: grid;
+  gap: var(--study-space-4);
+  min-width: 0;
+}
+
+/* Gold is a surface colour; use the readable accent for focus rings inside
+   this surface so the ring clears contrast on paper. */
+.bookmarks :focus-visible {
+  outline-color: var(--accent-text);
+}
+
+.bookmarks__head {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.bookmarks__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.bookmarks__title {
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.bookmarks__count {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+}
+
+/* The surface's single primary action. */
+.bookmarks__primary {
+  appearance: none;
+  width: 100%;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-3) var(--study-space-4);
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.bookmarks__primary:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.bookmarks__primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The focus ring must stay visible on the gold fill, where the global gold
+   outline would disappear. */
+.bookmarks__primary:focus-visible,
+.quick-note__save:focus-visible {
+  outline-color: var(--ink);
+}
+
+.bookmarks__notice,
+.bookmarks__banner {
+  padding: var(--study-space-2) var(--study-space-3);
+  border-left: var(--hairline-strong) solid var(--accent-text);
+  background: var(--study-surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+}
+
+.bookmarks__banner {
+  display: grid;
+  gap: var(--study-space-2);
+  justify-items: start;
+}
+
+.bookmarks__banner p {
+  margin: 0;
+}
+
+.bookmarks__retry {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.bookmarks__retry:hover {
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   Search
+   -------------------------------------------------------------------------- */
+
+.bookmarks__search-wrap {
+  min-width: 0;
+}
+
+.bookmarks__search {
+  width: 100%;
+  padding: var(--study-space-2) 0;
+  border: 0;
+  border-bottom: var(--study-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.bookmarks__search::placeholder {
+  color: var(--ink-soft);
+}
+
+.bookmarks__search:focus {
+  border-bottom-color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   List, groups and empty states
+   -------------------------------------------------------------------------- */
+
+.bookmarks__list {
+  display: grid;
+  gap: var(--study-space-5);
+  min-width: 0;
+}
+
+.bookmarks__group {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.bookmarks__group-title {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.bookmarks__rows {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookmarks__empty {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+div.bookmarks__empty {
+  display: grid;
+  gap: var(--study-space-3);
+  padding: var(--study-space-4);
+  background: var(--study-surface);
+}
+
+.bookmarks__empty-text {
+  margin: 0;
+}
+
+/* One skeleton row while the stores open. Never a spinner over the list. */
+.bookmarks__skeleton {
+  display: grid;
+  gap: var(--study-space-3);
+  padding: var(--study-space-4);
+  border: var(--study-border);
+  background: var(--study-surface);
+}
+
+.bookmarks__skeleton-line {
+  display: block;
+  height: var(--study-space-2);
+  background: var(--rule);
+  opacity: 0.55;
+}
+
+.bookmarks__skeleton-line--title {
+  width: 42%;
+}
+
+.bookmarks__skeleton-line--wide {
+  width: 100%;
+}
+
+.bookmarks__skeleton-line--short {
+  width: 64%;
+}
+
+/* --------------------------------------------------------------------------
+   Bookmark row
+   -------------------------------------------------------------------------- */
+
+.bookmark-row {
+  position: relative;
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+  padding: var(--study-space-4);
+  border: var(--study-border);
+  background: var(--study-surface);
+}
+
+.bookmark-row.is-menu-open {
+  z-index: 3;
+}
+
+.bookmark-row__main {
+  appearance: none;
+  display: grid;
+  gap: var(--study-space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bookmark-row__main:disabled {
+  cursor: default;
+}
+
+.bookmark-row__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.bookmark-row__label {
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.bookmark-row__meta {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: var(--study-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+}
+
+.bookmark-row__meta::before {
+  content: '·';
+  margin-right: var(--study-space-2);
+}
+
+.bookmark-row__excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.bookmark-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  color: var(--ink-soft);
+  font-size: var(--study-meta);
+  line-height: var(--leading-snug);
+}
+
+.bookmark-row__note-count,
+.bookmark-row__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.bookmark-row__time {
+  white-space: nowrap;
+}
+
+.bookmark-row__warn,
+.bookmark-row__error {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+}
+
+/* --------------------------------------------------------------------------
+   Row actions and overflow menu
+   -------------------------------------------------------------------------- */
+
+.bookmark-row__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+}
+
+.bookmark-row__expand {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--study-space-2);
+  min-height: var(--study-space-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.bookmark-row__expand:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.bookmark-row__expand:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.bookmark-row__chevron {
+  width: 0;
+  height: 0;
+  border-top: var(--study-space-1) solid currentColor;
+  border-right: var(--study-space-1) solid transparent;
+  border-left: var(--study-space-1) solid transparent;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.bookmark-row__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.bookmark-row__menu-wrap {
+  position: relative;
+  flex: none;
+  margin-left: auto;
+}
+
+.bookmark-row__icon {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--study-space-6);
+  height: var(--study-space-6);
+  padding: 0;
+  border: var(--study-border);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bookmark-row__icon:hover:not(:disabled) {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.bookmark-row__icon:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.bookmark-row__menu {
+  position: absolute;
+  top: calc(100% + var(--study-space-1));
+  right: 0;
+  z-index: 4;
+  min-width: 12rem;
+  padding: var(--study-space-1) 0;
+  border: var(--study-border);
+  background: var(--paper);
+}
+
+.bookmark-row__menu-item {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: var(--study-space-2) var(--study-space-3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bookmark-row__menu-item:hover:not(:disabled) {
+  background: var(--study-surface);
+}
+
+.bookmark-row__menu-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.bookmark-row__menu-delete {
+  border-top: var(--study-border);
+  color: var(--accent-text);
+}
+
+/* --------------------------------------------------------------------------
+   Inline delete confirmation
+   -------------------------------------------------------------------------- */
+
+.bookmark-row__confirm {
+  display: grid;
+  gap: var(--study-space-2);
+  padding: var(--study-space-3);
+  background: var(--paper);
+}
+
+.bookmark-row__confirm-text {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.bookmark-row__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--study-space-2);
+}
+
+.bookmark-row__danger,
+.bookmark-row__secondary {
+  appearance: none;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.bookmark-row__danger {
+  border-color: var(--accent-text);
+  background: transparent;
+  color: var(--accent-text);
+}
+
+.bookmark-row__danger:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.bookmark-row__secondary {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.bookmark-row__danger:disabled,
+.bookmark-row__secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   Expanded details
+   -------------------------------------------------------------------------- */
+
+.bookmark-row__details {
+  display: grid;
+  gap: var(--study-space-3);
+  min-width: 0;
+  padding: var(--study-space-3);
+  background: var(--paper);
+}
+
+.bookmark-row__notes-section {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+}
+
+.bookmark-row__notes-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.bookmark-row__notes {
+  display: grid;
+  gap: var(--study-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookmark-row__note {
+  display: grid;
+  gap: var(--study-space-1);
+  padding: var(--study-space-2) var(--study-space-3);
+  background: var(--study-surface);
+}
+
+.bookmark-row__note-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.bookmark-row__link {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--study-space-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.bookmark-row__link:hover {
+  color: var(--ink);
+}
+
+.bookmark-row__muted {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+}
+
+.bookmark-row__ask {
+  appearance: none;
+  justify-self: start;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.bookmark-row__ask:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.bookmark-row__ask:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   Quick note
+   -------------------------------------------------------------------------- */
+
+.quick-note {
+  display: grid;
+  gap: var(--study-space-2);
+  padding: var(--study-space-3);
+  background: var(--study-surface);
+}
+
+.quick-note__title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.quick-note__field {
+  width: 100%;
+  padding: var(--study-space-2) var(--study-space-3);
+  border: var(--study-border);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: var(--leading-body);
+  resize: vertical;
+}
+
+.quick-note__field::placeholder {
+  color: var(--ink-soft);
+}
+
+.quick-note__error {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+}
+
+.quick-note__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.quick-note__save {
+  appearance: none;
+  min-height: var(--study-space-6);
+  padding: var(--study-space-2) var(--study-space-4);
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.quick-note__save:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.quick-note__save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   Phone: row actions fold into the overflow menu at 390px
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 30rem) {
+  .bookmark-row__expand {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookmarks__primary,
+  .bookmark-row__chevron {
+    transition: none;
+  }
+}
