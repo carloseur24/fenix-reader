@@ -1,0 +1,36 @@
+# Netlify build configuration for fenixReader.
+#
+# The app is a static Astro build. Netlify reads `dist/_headers` and
+# `dist/_redirects` (copied from `public/`) for the CSP, the `/read/*` rewrite
+# and the `sw.js` cache rule, so those policies are not duplicated here.
+#
+# Do not deploy a `build:e2e` artifact: it contains Playwright hooks. This file
+# always runs the production build.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Keep this in sync with .nvmrc and .github/workflows/ci.yml.
+  NODE_VERSION = "22.14.0"
+
+# Netlify's post-processing can rewrite HTML and asset URLs. The build already
+# hashes assets, the CSP is strict and the service worker precaches exact paths,
+# so leave the artifact byte-for-byte as Astro emitted it.
+[build.processing]
+  skip_processing = true
+
+[build.processing.html]
+  pretty_urls = false
+
+[build.processing.css]
+  bundle = false
+  minify = false
+
+[build.processing.js]
+  bundle = false
+  minify = false
+
+[build.processing.images]
+  compress = false
