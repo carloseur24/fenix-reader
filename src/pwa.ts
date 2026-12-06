@@ -1,0 +1,107 @@
+import { registerSW } from 'virtual:pwa-register';
+
+// Every page loads this module from AppShell, so the i18n boot runs exactly
+// once per document: resolve the locale, translate static markup, subscribe.
+import { bootI18n } from './i18n/boot';
+
+void bootI18n();
+
+/**
+ * Test-only window hooks. `src/lib/e2e.ts` is a separate module so Vite can
+ * tree-shake it out of a production build: the condition is evaluated at build
+ * time (`DEV` is false and `PUBLIC_E2E` is unset), which removes the dynamic
+ * import and the `__rrReader` / `__rrIngest` strings with it. Playwright runs
+ * against an artifact built with `PUBLIC_E2E=true` (see `test:e2e`).
+ */
+if (import.meta.env.DEV || import.meta.env.PUBLIC_E2E === 'true') {
+  void import('./lib/e2e');
+}
+
+/**
+ * Service worker update policy: **prompt**, not auto-activation.
+ *
+ * The generated worker no longer calls `skipWaiting()` / `clientsClaim()`; a
+ * new build waits until the reader accepts it. That avoids swapping the app
+ * shell under an open book and makes a deploy a user-visible decision. The
+ * banner is created here (vanilla DOM) because AppShell is static markup and
+ * the PWA module is the only script guaranteed on every page.
+ */
+const UPDATE_BANNER_ID = 'pwa-update-banner';
+
+function copy() {
+  const spanish = document.documentElement.lang.toLowerCase().startsWith('es');
+  return spanish
+    ? { title: 'Hay una versión nueva.', update: 'Actualizar', later: 'Más tarde' }
+    : { title: 'A new version is ready.', update: 'Update now', later: 'Later' };
+}
+
+function showUpdateBanner(onUpdate: () => void): void {
+  if (typeof document === 'undefined' || document.getElementById(UPDATE_BANNER_ID)) return;
+
+  const strings = copy();
+  const banner = document.createElement('div');
+  banner.id = UPDATE_BANNER_ID;
+  banner.dataset.pwaUpdate = 'ready';
+  banner.setAttribute('role', 'status');
+  banner.style.cssText = [
+    'position:fixed',
+    'inset-block-end:calc(1rem + env(safe-area-inset-bottom, 0px))',
+    'inset-inline:1rem',
+    'z-index:2147483000',
+    'display:flex',
+    'gap:.75rem',
+    'align-items:center',
+    'justify-content:space-between',
+    'padding:.75rem 1rem',
+    'border:1px solid var(--line, #c9c2b4)',
+    'border-radius:.75rem',
+    'background:var(--surface, #fffaf0)',
+    'color:var(--ink, #241f18)',
+    'box-shadow:0 6px 24px rgb(0 0 0 / 18%)',
+    'font:inherit',
+  ].join(';');
+
+  const label = document.createElement('p');
+  label.textContent = strings.title;
+  label.style.cssText = 'margin:0;font-size:.9rem';
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:.5rem;flex-shrink:0';
+
+  const update = document.createElement('button');
+  update.type = 'button';
+  update.textContent = strings.update;
+  update.dataset.pwaUpdateAccept = '';
+  update.style.cssText =
+    'border:0;border-radius:.5rem;padding:.4rem .7rem;font:inherit;font-weight:600;cursor:pointer;background:var(--ink, #241f18);color:var(--surface, #fffaf0)';
+  update.addEventListener('click', () => {
+    update.disabled = true;
+    update.textContent = '…';
+    onUpdate();
+  });
+
+  const later = document.createElement('button');
+  later.type = 'button';
+  later.textContent = strings.later;
+  later.style.cssText =
+    'border:0;border-radius:.5rem;padding:.4rem .7rem;font:inherit;cursor:pointer;background:transparent;color:inherit';
+  later.addEventListener('click', () => banner.remove());
+
+  actions.append(update, later);
+  banner.append(label, actions);
+  document.body.append(banner);
+}
+
+/**
+ * Registration is immediate so the first visit installs the shell. The returned
+ * function sends SKIP_WAITING to the waiting worker; the registrar reloads once
+ * it takes control.
+ */
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    showUpdateBanner(() => {
+      void updateSW();
+    });
+  },
+});
