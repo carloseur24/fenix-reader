@@ -1,0 +1,640 @@
+/**
+ * Everything injected into an EPUB rendition document.
+ *
+ * The rendition runs in an iframe: parent CSS does not cascade into it, and
+ * fonts loaded by the shelf are invisible there unless the document links the
+ * reader stylesheet by an absolute URL. `/reader-fonts.css` is owned by the
+ * appearance phase; if it is missing the browser ignores the 404 and the
+ * declared font stack falls back to Georgia. The reader must never depend on
+ * that file existing.
+ *
+ * Do not put @font-face rules here. One stylesheet, one owner.
+ */
+import { FONTS, type Appearance } from '../contracts';
+import type { EpubContents } from './epub-types';
+
+export const READER_FONTS_HREF = '/reader-fonts.css';
+export const READER_VIEWPORT = 'width=device-width, initial-scale=1';
+
+/* ------------------------------------------------------------------ */
+/* Section sanitisation                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The reader iframe is `allow-same-origin` only: book scripts cannot run.
+ * Sanitisation is the second lock, because a remote `<img>`, stylesheet or
+ * iframe still leaks the reader's IP and reading time even without scripts.
+ *
+ * Allowed URL forms are exactly the ones a local archive needs:
+ *   - `#fragment` links inside the section;
+ *   - `blob:` URLs minted by epub.js for archive resources;
+ *   - `data:` payloads already inline in the book;
+ *   - relative archive paths.
+ *
+ * Everything else (http, https, protocol-relative `//`, javascript:, file:,
+ * mailto:) is external and is removed from the attribute. A leading `/` is
+ * also refused: the rendition's `<base>` is the archive blob URL, so a
+ * root-relative path escapes the archive and becomes a same-origin request to
+ * this app (`/etc/passwd`, `/read/...`). `..` segments are refused for the same
+ * reason the URL parser collapses them before the request is made.
+ */
+export function isAllowedEpubUrl(value: string): boolean {
+  const raw = value.trim();
+  if (!raw) return true;
+  // Browsers treat backslashes in special URLs as slashes, and CSS escapes
+  // use them to hide a scheme (`url(\68 ttps://…)`). Archive paths never need
+  // a backslash, so reject the whole form.
+  if (raw.includes('\\')) return false;
+
+  // Scheme checks must see through control characters and whitespace tricks
+  // such as `java\nscript:`.
+  const normalized = raw.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
+  if (normalized.startsWith('#')) return true;
+  if (normalized.startsWith('blob:') || normalized.startsWith('data:')) return true;
+  if (normalized.startsWith('//')) return false; // protocol-relative = external
+  if (normalized.startsWith('/')) return false; // app-origin escape, not archive-relative
+  if (/^[a-z][a-z0-9+.-]*:/.test(normalized)) return false; // any scheme
+
+  // The URL parser decodes percent escapes before it resolves dot segments,
+  // so `%2e%2e%2f` is just `../`. Decode once and reject every parent segment.
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return false; // malformed escapes belong to no archive path
+  }
+  if (decoded.includes('\\')) return false;
+  if (decoded.split('/').some((segment) => segment === '..')) return false;
+
+  return true; // relative archive path
+}
+
+/** True when a value is a CSS `url()`/quoted URL carrying a scheme. */
+function hasExternalScheme(value: string): boolean {
+  const normalized = value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
+  return /^[a-z][a-z0-9+.-]*:/.test(normalized);
+}
+
+/** Split a CSS function body on top-level commas only. */
+function splitCssCandidates(body: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index];
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = '';
+      continue;
+    }
+    if (char === '"' || char === "'") quote = char;
+    else if (char === '(') depth += 1;
+    else if (char === ')') depth = Math.max(0, depth - 1);
+    else if (char === ',' && depth === 0) {
+      parts.push(body.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(body.slice(start));
+  return parts;
+}
+
+/**
+ * Neutralise the URLs inside CSS image functions that do not use `url()`:
+ * `image-set("https://…" 1x)`, `-webkit-image-set(…)` and `image("https://…")`.
+ * Local candidates (archive-relative, blob:, data:) are kept. A nested
+ * `image()`/`image-set()` is rewritten first, so wrapping a remote URL in
+ * another image function does not bypass the check.
+ */
+function sanitizeImageFunction(name: string, body: string): string {
+  const lower = name.toLowerCase();
+  const nested = sanitizeCssImageFunctions(body);
+
+  if (lower === 'image') {
+    const trimmed = nested.trim();
+    const quoted = /^(['"])([\s\S]*)\1$/.exec(trimmed)?.[2];
+    if (quoted !== undefined) {
+      return isAllowedEpubUrl(quoted) ? `${name}(${nested})` : 'none';
+    }
+    if (hasExternalScheme(trimmed)) return 'none';
+    return `${name}(${nested})`;
+  }
+
+  const candidates = splitCssCandidates(nested)
+    .map((candidate) => candidate.trim())
+    .filter(Boolean)
+    .filter((candidate) => {
+      const quoted = /^(['"])([\s\S]*?)\1/.exec(candidate)?.[2];
+      if (quoted !== undefined) return isAllowedEpubUrl(quoted);
+      if (hasExternalScheme(candidate)) return false;
+      return true;
+    });
+  return candidates.length > 0 ? `${name}(${candidates.join(', ')})` : 'none';
+}
+
+/** Find the `)` that closes the `(` at `open`, respecting quotes and nesting. */
+function findClosingParen(css: string, open: number): number {
+  let depth = 0;
+  let quote = '';
+  for (let index = open; index < css.length; index += 1) {
+    const char = css[index];
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = '';
+      continue;
+    }
+    if (char === '"' || char === "'") quote = char;
+    else if (char === '(') depth += 1;
+    else if (char === ')') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Walk the stylesheet and rewrite `image-set()` / `image()` bodies. These
+ * functions can carry a bare quoted URL, which the `url()` pass never sees.
+ * The scan is parenthesis-aware so `image-set(url(…), "…")` is handled and an
+ * unterminated function is neutralised instead of leaking the rest of the
+ * declaration.
+ */
+function sanitizeCssImageFunctions(css: string): string {
+  const pattern = /(^|[^-\w])(-webkit-image-set|image-set|image)\s*\(/gi;
+  let out = '';
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(css))) {
+    const start = match.index + match[1].length;
+    const open = match.index + match[0].length - 1;
+    const close = findClosingParen(css, open);
+    if (close < 0) {
+      out += css.slice(last, start) + 'none';
+      return out;
+    }
+    out +=
+      css.slice(last, start) +
+      sanitizeImageFunction(match[2], css.slice(open + 1, close));
+    last = close + 1;
+    pattern.lastIndex = last;
+  }
+  return out + css.slice(last);
+}
+
+/** Remove `@import`, external `url()` and image-function URLs from CSS. */
+export function sanitizeEpubCss(css: string): string {
+  if (!css) return '';
+  let out = css.replace(/@import[\s\S]*?(?:;|$)/gi, '');
+  out = out.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (match, _quote: string, url: string) =>
+    isAllowedEpubUrl(url) ? match : 'none',
+  );
+  out = sanitizeCssImageFunctions(out);
+  // Legacy script vectors that can survive in CSS in old engines.
+  out = out.replace(/expression\s*\(/gi, 'invalid(');
+  out = out.replace(/-moz-binding\s*:[^;]*/gi, '');
+  out = out.replace(/behavior\s*:[^;]*/gi, '');
+  return out;
+}
+
+/**
+ * Sanitise a value that may be an SVG paint server (`fill="url(http://…)"`)
+ * or a plain URL used as a CSS value (`cursor="https://…"`).
+ */
+function sanitizePaintValue(value: string): string {
+  const cleaned = sanitizeEpubCss(value);
+  if (!cleaned.trim()) return '';
+  if (cleaned.trim().toLowerCase() === 'none') return '';
+  // A bare external URL is not a valid paint, but old engines accept it in
+  // some presentation attributes. Only keep a scheme the archive may use.
+  if (!/url\s*\(/i.test(cleaned) && hasExternalScheme(cleaned) && !isAllowedEpubUrl(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
+/** Build the safe value for an SVG animation attribute (`to`, `values`, …). */
+function sanitizeAnimationValue(value: string): string | null {
+  const parts = value
+    .split(';')
+    .map((part) => part.trim())
+    .map((part) => sanitizePaintValue(part))
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(';') : null;
+}
+
+// `<base>` is kept: epub.js sets it to the section's blob URL so relative
+// images/css resolve to the archive. Its href still goes through the URL
+// filter, so an external base is stripped.
+const BLOCKED_ELEMENTS = 'script, iframe, frame, frameset, object, embed, applet, portal, form';
+const URL_ATTRIBUTES = new Set([
+  'src',
+  'href',
+  'xlink:href',
+  'poster',
+  'data',
+  'action',
+  'formaction',
+  'background',
+  'longdesc',
+  'ping',
+]);
+const NON_FETCHING_LINK_RELS = new Set([
+  'import',
+  'preload',
+  'prefetch',
+  'dns-prefetch',
+  'preconnect',
+  'modulepreload',
+]);
+/** SVG presentation attributes that accept a `url(...)` paint server. */
+const SVG_PAINT_ATTRIBUTES = new Set([
+  'fill',
+  'stroke',
+  'filter',
+  'mask',
+  'clip-path',
+  'marker',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'cursor',
+]);
+/** Animation elements can rewrite an attribute after the first sanitise pass. */
+const SVG_ANIMATION_ELEMENTS = new Set([
+  'set',
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'animatecolor',
+  'discard',
+]);
+const SVG_ANIMATION_VALUE_ATTRIBUTES = new Set(['to', 'from', 'by', 'values']);
+
+function isDataUrl(value: string): boolean {
+  return value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase().startsWith('data:');
+}
+
+function isBlobUrl(value: string): boolean {
+  return value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase().startsWith('blob:');
+}
+
+function sanitizeSrcset(element: Element, value: string): void {
+  const kept = value
+    .split(',')
+    .map((candidate) => candidate.trim())
+    .filter(Boolean)
+    .filter((candidate) => {
+      const url = candidate.split(/\s+/)[0] ?? '';
+      return isAllowedEpubUrl(url);
+    });
+  if (kept.length > 0) element.setAttribute('srcset', kept.join(', '));
+  else element.removeAttribute('srcset');
+}
+
+/**
+ * Sanitise a live section document in place. Runs before serialisation and
+ * again on the rendered document, so every path into the iframe is covered.
+ */
+export function sanitizeEpubDocument(doc: Document): void {
+  doc.querySelectorAll(BLOCKED_ELEMENTS).forEach((element) => element.remove());
+
+  for (const meta of Array.from(doc.querySelectorAll('meta'))) {
+    const equiv = (meta.getAttribute('http-equiv') ?? '').trim().toLowerCase();
+    if (equiv === 'refresh' || equiv === 'set-cookie') meta.remove();
+  }
+
+  for (const link of Array.from(doc.querySelectorAll('link'))) {
+    const rels = (link.getAttribute('rel') ?? '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (rels.some((rel) => NON_FETCHING_LINK_RELS.has(rel))) {
+      link.remove();
+      continue;
+    }
+    // A `data:text/css` stylesheet bypasses the url()/@import filter because
+    // the bytes never pass through `sanitizeEpubCss`. An inline payload is
+    // never allowed.
+    if (rels.includes('stylesheet') && isDataUrl(link.getAttribute('href') ?? '')) {
+      link.remove();
+      continue;
+    }
+    // epub.js resolves an archive stylesheet to a `blob:` URL by string
+    // substitution; its bytes never pass through `sanitizeEpubCss`, so an
+    // external `@import`/`url()` inside the archive CSS would be fetched. The
+    // blob cannot be inspected synchronously here, so drop the link entirely:
+    // book-provided typography is lost, but the reader shell/typography CSS
+    // still applies and the CSP remains the network backstop. Rewriting the
+    // blob into sanitised `<style>` would need an async prefetch before the
+    // section is serialised; that is a larger change than this guard.
+    if (rels.includes('stylesheet') && isBlobUrl(link.getAttribute('href') ?? '')) {
+      link.remove();
+    }
+  }
+
+  for (const element of Array.from(doc.querySelectorAll('*'))) {
+    const localName = element.localName?.toLowerCase() ?? '';
+    const isAnimation = SVG_ANIMATION_ELEMENTS.has(localName);
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith('on')) {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (name === 'srcset') {
+        sanitizeSrcset(element, attribute.value);
+        continue;
+      }
+      if (name === 'ping') {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (SVG_PAINT_ATTRIBUTES.has(name)) {
+        const paint = sanitizePaintValue(attribute.value);
+        if (paint) element.setAttribute(attribute.name, paint);
+        else element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (isAnimation && SVG_ANIMATION_VALUE_ATTRIBUTES.has(name)) {
+        const values = sanitizeAnimationValue(attribute.value);
+        if (values !== null) element.setAttribute(attribute.name, values);
+        else element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (URL_ATTRIBUTES.has(name) && !isAllowedEpubUrl(attribute.value)) {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (name === 'style') {
+        const css = sanitizeEpubCss(attribute.value);
+        if (css.trim()) element.setAttribute('style', css);
+        else element.removeAttribute('style');
+      }
+    }
+  }
+
+  for (const style of Array.from(doc.querySelectorAll('style'))) {
+    style.textContent = sanitizeEpubCss(style.textContent ?? '');
+  }
+}
+
+/**
+ * Sanitise the serialised section string epub.js is about to hand to the
+ * iframe. `spine.hooks.serialize` runs after the section is parsed and
+ * serialised but before the iframe is written, which is the only moment that
+ * guarantees no remote resource is requested on first paint.
+ */
+export function sanitizeEpubSectionHtml(html: string): string {
+  // No DOM means no way to prove the section is clean. The reader only calls
+  // this in a browser; failing closed is safer than returning unparsed XHTML.
+  if (typeof DOMParser === 'undefined') return '';
+  const parser = new DOMParser();
+  let doc: Document | null = null;
+  try {
+    doc = parser.parseFromString(html, 'application/xhtml+xml');
+    if (!doc || doc.querySelector('parsererror')) doc = null;
+  } catch {
+    doc = null;
+  }
+  if (!doc) {
+    // A fragment that is valid HTML but not namespaced XHTML.
+    try {
+      doc = parser.parseFromString(`<html><body>${html}</body></html>`, 'text/html');
+    } catch {
+      return '';
+    }
+  }
+  try {
+    sanitizeEpubDocument(doc);
+    if (typeof XMLSerializer !== 'undefined') {
+      return new XMLSerializer().serializeToString(doc);
+    }
+    return doc.documentElement?.outerHTML ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A web font is not allowed to gate the first paint. 700 ms is long enough for
+ * a same-origin face on a phone and short enough that a font which never
+ * arrives costs the reader less than a second.
+ */
+export const FIRST_PAINT_FONT_TIMEOUT_MS = 700;
+/** Post-paint settle: catches the face that lands just after the first page. */
+export const FONT_SETTLE_TIMEOUT_MS = 2000;
+
+export interface ReaderPalette {
+  paper: string;
+  ink: string;
+  inkSoft: string;
+  rule: string;
+  accent: string;
+  /** Accent hue dark/light enough to read as text (gold `--accent` is ~2:1). */
+  accentText: string;
+  /** Drives the highlight blend mode inside the iframe. */
+  scheme: 'light' | 'dark';
+}
+
+const FALLBACK_PALETTE: ReaderPalette = {
+  paper: '#FAF6EC',
+  ink: '#2A2620',
+  inkSoft: '#6B6457',
+  rule: 'rgba(42, 38, 32, 0.16)',
+  accent: '#D9B15F',
+  accentText: '#7A5C16',
+  scheme: 'light',
+};
+
+/** Read the active theme tokens from the app root. */
+export function readReaderPalette(): ReaderPalette {
+  if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') {
+    return FALLBACK_PALETTE;
+  }
+  try {
+    const styles = getComputedStyle(document.documentElement);
+    const read = (variable: string, fallback: string): string =>
+      styles.getPropertyValue(variable).trim() || fallback;
+    return {
+      paper: read('--paper', FALLBACK_PALETTE.paper),
+      ink: read('--ink', FALLBACK_PALETTE.ink),
+      inkSoft: read('--ink-soft', FALLBACK_PALETTE.inkSoft),
+      rule: read('--rule', FALLBACK_PALETTE.rule),
+      accent: read('--accent', FALLBACK_PALETTE.accent),
+      accentText: read('--accent-text', FALLBACK_PALETTE.accentText),
+      scheme: document.documentElement.dataset.theme === 'night' ? 'dark' : 'light',
+    };
+  } catch {
+    return FALLBACK_PALETTE;
+  }
+}
+
+function ensureStyle(doc: Document, id: string): HTMLStyleElement {
+  const existing = doc.getElementById(id);
+  if (existing && existing.tagName.toLowerCase() === 'style') {
+    return existing as HTMLStyleElement;
+  }
+  const style = doc.createElement('style');
+  style.id = id;
+  // `type` is required by strict XHTML parsers, harmless otherwise.
+  style.setAttribute('type', 'text/css');
+  (doc.head ?? doc.documentElement).appendChild(style);
+  return style;
+}
+
+/**
+ * Runs for every section document, before it is shown. Idempotent: epub.js
+ * reuses iframe documents on resize and on back/forward within the book.
+ */
+export function installReaderShell(contents: EpubContents): void {
+  const doc = contents.document;
+  if (!doc) return;
+
+  // epub.js creates `sandbox="allow-same-origin"`. Enforce the exact value
+  // here as well. NEVER add `allow-scripts`: script execution combined with
+  // `allow-same-origin` would let book content act as this origin.
+  const frame = doc.defaultView?.frameElement as HTMLIFrameElement | null;
+  if (frame) {
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('sandbox', 'allow-same-origin');
+  }
+
+  const head = doc.head ?? doc.documentElement;
+  if (!head) return;
+
+  let viewport = doc.querySelector('meta[name="viewport"]');
+  if (!viewport) {
+    viewport = doc.createElement('meta');
+    viewport.setAttribute('name', 'viewport');
+    head.appendChild(viewport);
+  }
+  viewport.setAttribute('content', READER_VIEWPORT);
+
+  if (!doc.querySelector('link[data-rr-reader-fonts]')) {
+    const link = doc.createElement('link');
+    link.setAttribute('rel', 'stylesheet');
+    link.setAttribute('href', READER_FONTS_HREF);
+    link.setAttribute('data-rr-reader-fonts', '');
+    head.appendChild(link);
+  }
+
+  if (!doc.getElementById('rr-reader-base')) {
+    const base = ensureStyle(doc, 'rr-reader-base');
+    base.textContent = `
+      html { background-color: transparent !important; }
+      body {
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-text-size-adjust: 100%;
+        touch-action: pan-y;
+      }
+      img, video { max-width: 100% !important; height: auto !important; }
+      table { max-width: 100% !important; }
+    `;
+  }
+
+  applyReaderPalette(contents, readReaderPalette());
+}
+
+/** Repaint an already-rendered document when the app theme changes. */
+export function applyReaderPalette(contents: EpubContents, palette: ReaderPalette): void {
+  const doc = contents.document;
+  if (!doc?.head && !doc?.documentElement) return;
+
+  const style = ensureStyle(doc, 'rr-reader-palette');
+  style.textContent = `
+    html { background-color: ${palette.paper} !important; }
+    body { background-color: ${palette.paper} !important; color: ${palette.ink} !important; }
+    a, a:visited { color: ${palette.accentText} !important; }
+    hr { border-color: ${palette.rule} !important; }
+    blockquote { border-color: ${palette.rule} !important; color: ${palette.inkSoft} !important; }
+    ::selection { background: ${palette.accent} !important; color: ${palette.paper} !important; }
+    /* epub.js highlights live inside this document. Multiply tints dark ink
+       on paper; screen keeps light ink readable on night paper. The parent
+       reader.css carries the same rule for any non-iframe use. */
+    .rr-hl { mix-blend-mode: ${palette.scheme === 'dark' ? 'screen' : 'multiply'}; }
+  `;
+}
+
+/**
+ * Typography rules for the current `Appearance`.
+ *
+ * Written as a stylesheet string, not via `rendition.themes.default`, because
+ * themes append an `insertRule` per change: dragging a size slider would grow
+ * the stylesheet without bound. A single replaced style element is enough and
+ * is exactly what the appearance phase wants to drive through the handle.
+ *
+ * Horizontal margins are not set here on purpose. epub.js owns the body
+ * padding that makes its columns line up (and reasserts it as inline
+ * `!important` on every layout), so the reader frames the rendition itself and
+ * gives the iframe a slightly narrower box for narrow/medium/wide.
+ */
+export function appearanceCss(appearance: Appearance): string {
+  const font = FONTS.find((candidate) => candidate.id === appearance.font) ?? FONTS[0];
+  const size = Math.min(40, Math.max(12, Number(appearance.size) || 19));
+  const lineHeight = Math.min(2.5, Math.max(1, Number(appearance.lineHeight) || 1.6));
+  const align = appearance.justify ? 'justify' : 'left';
+
+  return `
+    body {
+      font-family: ${font.stack} !important;
+      font-size: ${size}px !important;
+      line-height: ${lineHeight} !important;
+      text-align: left !important;
+      margin: 0 !important;
+      overflow-wrap: break-word;
+    }
+    p, li, dd, dt, blockquote, td, th {
+      font-family: inherit !important;
+      line-height: inherit !important;
+      text-align: ${align} !important;
+    }
+    img, video { max-width: 100% !important; height: auto !important; }
+    a { color: inherit; }
+  `;
+}
+
+/** Apply (or refresh) typography in one rendition document. */
+export function applyReaderAppearance(contents: EpubContents, css: string): void {
+  const doc = contents.document;
+  if (!doc?.head && !doc?.documentElement) return;
+  const style = ensureStyle(doc, 'rr-reader-appearance');
+  if (style.textContent !== css) style.textContent = css;
+}
+
+/**
+ * Wait until the selected reading face is ready in the parent document.
+ *
+ * The iframe links `/reader-fonts.css`, but that stylesheet is fetched when the
+ * section mounts. Without this wait the first display paginates with Georgia,
+ * the real face lands a moment later, and the page boundaries shift — which is
+ * exactly how a saved CFI comes back on a different page after a reload.
+ * Bounded: a font that never loads must not keep a book closed. The first paint
+ * passes `FIRST_PAINT_FONT_TIMEOUT_MS`; the settle pass after the page is
+ * visible uses `FONT_SETTLE_TIMEOUT_MS`.
+ */
+export async function waitForReaderFont(
+  appearance: Appearance,
+  timeoutMs = 5000,
+): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  const font = FONTS.find((candidate) => candidate.id === appearance.font) ?? FONTS[0];
+  if (!font) return;
+  const size = Math.min(40, Math.max(12, Number(appearance.size) || 19));
+
+  try {
+    const loading = document.fonts.load(`${size}px "${font.family}"`, 'Aa');
+    await Promise.race([
+      loading.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } catch {
+    // A browser without FontFaceSet keeps its fallback stack; the reader is
+    // still readable and the next resize repaginates.
+  }
+}
