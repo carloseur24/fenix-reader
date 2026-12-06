@@ -20,7 +20,7 @@ No environment variables are required for the default build. Do **not** use the
 3. Confirm the detected settings:
    - **Build command:** `npm run build`
    - **Publish directory:** `dist`
-   - **Node version:** `22.14.0` (from `netlify.toml`; the UI may show it after
+   - **Node version:** `22.23.4` (from `netlify.toml`; the UI may show it after
      the first build)
 4. Click **Deploy site**.
 5. Add the custom domain under **Domain management**, wait for the managed
@@ -75,5 +75,5 @@ Cloudflare Pages or Apache/cPanel are the supported shapes.
 ## Cloudflare Pages
 
 Cloudflare Pages reads the same `public/_redirects` and `public/_headers`.
-Use build command `npm run build`, output directory `dist`, and Node `22.14.0`.
+Use build command `npm run build`, output directory `dist`, and Node `22.23.4`.
 The Netlify-specific `netlify.toml` is ignored there.
