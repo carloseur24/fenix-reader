@@ -1,0 +1,4 @@
+# Netlify and Cloudflare Pages: serve the reader shell for every /read/<id>.
+# The app is client-side; books live in IndexedDB, so the id is read from the
+# address bar at runtime.
+/read/*  /read/offline/index.html  200
