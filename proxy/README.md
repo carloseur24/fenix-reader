@@ -265,6 +265,7 @@ unchanged.
 | Allowed upstream hosts | `PROXY_ALLOWED_HOSTS` (default `opencode.ai`) |
 | Extra browser origins | `PROXY_ALLOWED_ORIGINS` (the function's own origin is always allowed) |
 | Scheme | HTTPS only |
+| OpenCode Go routing | `x-opencode-session` (stable per key + host) and a `fenix-reader/0.1` user agent |
 | Same-origin gate | `Origin` + `Sec-Fetch-Site`, JSON-only POST |
 | Request body | 2 MiB |
 | Success stream | 32 MiB, then aborted |
