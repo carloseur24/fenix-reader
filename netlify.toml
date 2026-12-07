@@ -14,6 +14,15 @@
 [build.environment]
   # Keep this in sync with .nvmrc and .github/workflows/ci.yml.
   NODE_VERSION = "22.23.4"
+  # Route `custom` chat requests through the same-origin function below. The
+  # flag only changes the client; providers that support browser CORS keep
+  # their direct path (the runner proxies `custom` only).
+  PUBLIC_USE_PROXY = "true"
+
+[functions]
+  # Netlify Functions v2. `chat.ts` declares its own public path (`/api/chat`),
+  # so no redirect rule is needed.
+  directory = "netlify/functions"
 
 # Netlify's post-processing can rewrite HTML and asset URLs. The build already
 # hashes assets, the CSP is strict and the service worker precaches exact paths,
