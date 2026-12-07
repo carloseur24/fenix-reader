@@ -14,9 +14,11 @@ recording, file transcription or true background execution after the tab closes.
 
 **Study workspace and agent:** see [`study-workspace.md`](./study-workspace.md)
 and [`agent-harness.md`](./agent-harness.md) for the surface, relationship and
-harness contracts. **Security** controls, residual risks and the deploy
-checklist are in [`security.md`](./security.md). This file remains the app-wide
-reference.
+harness contracts. **Reader chrome parity** (what both readers share, what is
+format-specific, and where a new feature goes) is in
+[`reader-parity.md`](./reader-parity.md). **Security** controls, residual risks
+and the deploy checklist are in [`security.md`](./security.md). This file
+remains the app-wide reference.
 
 ## What it guarantees
 
@@ -27,7 +29,7 @@ covered by the tests in [Tests](#tests).
 |---|---|---|
 | **Exact resume (EPUB)** | A reload returns to the same CFI; the first paint is the stored page, not page one followed by a jump. A rejected CFI falls back to the start without blanking the reader. | `src/components/epub/EpubReader.tsx`, `src/lib/epub/location.ts` |
 | **Exact resume (PDF)** | Opening page 7 and reloading returns to page 7. Page plus scroll ratio use the same debounce/flush rule. | `src/components/pdf/PdfReader.tsx`, `src/lib/pdf/progress.ts` |
-| **Appearance survives** | 5 self-hosted fonts (Literata, Source Serif 4, Lora, Merriweather, Inter), 3 themes (paper, sepia, night), 16–26 px size, 1.4–1.9 line height, margins and opt-in justify. A reload applies identical computed values. | `src/lib/appearance/`, `src/components/appearance/AppearancePanel.tsx` |
+| **Appearance survives** | 5 self-hosted fonts (Literata, Source Serif 4, Lora, Merriweather, Inter), 3 themes (paper, sepia, night), 16–40 px size, 50–400 % reading zoom shared with the PDF toolbar, 1.4–1.9 line height, margins and opt-in justify. A reload applies identical computed values. | `src/lib/appearance/`, `src/lib/reader/zoom.ts`, `src/components/appearance/AppearancePanel.tsx` |
 | **Artifacts re-find their page** | A bookmark or note created before a reload still jumps to the same text after an appearance change; it stores CFI, chapter label, excerpt and timestamps. PDF artifacts use page numbers. | `src/lib/artifacts/`, `src/components/artifacts/BookmarksPanel.tsx`, `NotesPanel.tsx` |
 | **Notes and bookmarks link freely** | A note can reference 0–32 bookmarks; a bookmark can carry many notes. The relation is stored on the note and derived in reverse. A note copies its own anchor, so deleting a bookmark never breaks it; missing refs render as Unavailable and are omitted from prompts. | `src/lib/artifacts/links.ts`, `src/lib/artifacts/store.ts` |
 | **No plaintext key** | A provider key is encrypted with AES-GCM under a non-extractable device key in the `crypto` store. The UI shows only `sk-…abcd`; no key is written to `localStorage`. | `src/lib/byok/keys.ts`, `src/lib/byok/storage.ts` |
@@ -46,6 +48,7 @@ covered by the tests in [Tests](#tests).
 | `src/lib/db/schema.ts` | IndexedDB version 2: the 10 stores (including `tasks`) and their indexes. `src/lib/db/index.ts` is the single `openDb()` plus typed `get/put/del/all` helpers. |
 | `src/lib/epub/` | `src/lib/epub/ingest.ts` parses container/OPF/nav/NCX, hashes for dedupe and rejects zip bombs before epub.js sees the file; `src/lib/epub/location.ts` owns progress, the locations cache and deep links; `src/lib/epub/fonts.ts` injects the iframe shell, palette and font wait. |
 | `src/lib/appearance/` | Appearance defaults, per-book/global persistence, theme switching, the `ReaderHandle` bridge and the `useAppearance` hook. |
+| `src/lib/reader/zoom.ts` | The shared zoom ladder (50–400 %) used by both EPUB text zoom and the PDF page toolbar, so both readers offer the same percentages. |
 | `src/lib/byok/` | Provider registry (OpenAI, Anthropic, Google, DeepSeek, OpenRouter, Ollama, custom OpenAI-compatible), AES-GCM key storage, model discovery, one SSE client for three wire formats, typed errors, prompts and threads. |
 | `src/lib/study/` | ~900-word chunks with 120-word overlap, BM25 retrieval with guaranteed slots (current chapter, outline), a budgeted `assembleContext`, citation parsing, and the selected-artifact digest used by the agent. The old mode prompts remain only as fallback text. |
 | `src/lib/agent/` | The browser-local harness: `AgentTask`/`AgentStep`, eight skills, planner, isolated `StepContext`, persistent task store and the singleton runner with resume/cancel/retry and the per-book write lock. |
@@ -57,8 +60,10 @@ covered by the tests in [Tests](#tests).
 | `src/lib/pdf/` | pdf.js document loading, page/scroll progress and error sentences. |
 | `src/components/chrome/` | The rail view store (`ask`/`notes`/`bookmarks`/`listen`), transient cross-surface focus, and the book scope kept for reader/shelf compatibility. |
 | `src/components/library/` | Shelf, continue-reading hero, cover object URLs, empty state and storage panel. |
-| `src/components/epub/` | `Reader`/`EpubReader`, TOC drawer, loading/error state, reader context and CSS. |
-| `src/components/appearance/` | Font previews, size/line-height/margin/justify controls and theme swatches. |
+| `src/components/epub/` | `Reader`/`EpubReader`, loading/error state, reader context and CSS. The Contents drawer moved to `src/components/reader/`. |
+| `src/components/reader/` | Shared reader chrome: `ReaderBar`, `ReaderPageNav`, `ReaderTocDrawer`, `ReaderNotice`, `ReaderLiveRegion`, `ReadingScale` and their CSS. See [`reader-parity.md`](./reader-parity.md). |
+| `src/lib/reader/` | Cross-format reader rules: flow/direction/spread prefs, the 50–400 % zoom ladder, gesture/shortcut rules, edge-tap gesture, and the shared contents entry shape. |
+| `src/components/appearance/` | Font previews, size/zoom/line-height/margin/justify controls and theme swatches. |
 | `src/components/study/` | `StudyRail`, `StudyShell`, the four-tab `StudyNav`, the per-view error boundary and the view map. The shell owns the only scroll region. |
 | `src/components/chat/` | Ask surface, `useAgent`, task/plan/step cards, context chips and picker, composer, message list/bubble, markdown and the provider settings sheet. No mode bar or bridge verbs. |
 | `src/components/chat/bridge/` | The remaining answer helpers (markers, grounding, save-answer, events) and the legacy controller types. `BridgeVerbs` was deleted; the agent skills replaced the explicit verbs. |
