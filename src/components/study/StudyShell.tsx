@@ -9,6 +9,11 @@
 import { useSyncExternalStore } from 'react';
 import { useT } from '../../i18n';
 import type { BookRecord } from '../../lib/contracts';
+import {
+  isRailCollapsed,
+  subscribeRailCollapsed,
+  toggleRailCollapsed,
+} from '../../lib/rail-collapse';
 import { getRailState, setRailView, subscribeRail } from '../chrome/rail-store';
 import StudyNav, { studyPanelId, studyTabId } from './StudyNav';
 import StudyViewBoundary from './StudyViewBoundary';
@@ -23,10 +28,44 @@ export default function StudyShell({ book }: Props) {
   const { t } = useT();
   const rail = useSyncExternalStore(subscribeRail, getRailState, getRailState);
   const view = rail.view;
+  const collapsed = useSyncExternalStore(
+    subscribeRailCollapsed,
+    isRailCollapsed,
+    isRailCollapsed,
+  );
 
   return (
     <div className="study-shell" data-study-view={view}>
       <header className="study-shell__head">
+        {/* Desktop only: collapse the rail to give the book the full width.
+            On a phone the rail is already a sheet, so its own close button
+            owns the job and this one stays out of the tab order. */}
+        <button
+          type="button"
+          className="study-shell__hide"
+          onClick={toggleRailCollapsed}
+          aria-controls="rail"
+          aria-expanded={!collapsed}
+          aria-label={t('a11y.hideStudyRail')}
+          title={t('a11y.hideStudyRailHint')}
+        >
+          <svg
+            className="study-shell__hide-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M14.5 6 8.5 12l6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
         <h2 className="study-shell__title" title={book.title}>
           {book.title}
         </h2>
