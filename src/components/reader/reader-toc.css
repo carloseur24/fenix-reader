@@ -1,0 +1,257 @@
+/* Contents drawer --------------------------------------------------------- */
+
+.rr-toc {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+}
+
+.rr-toc__scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(4, 11, 26, 0.36);
+  cursor: pointer;
+}
+
+.rr-toc__panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, 86%);
+  height: 100%;
+  border-right: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  box-shadow: 10px 0 32px rgba(4, 11, 26, 0.16);
+  animation: rr-toc-in var(--dur-slow) var(--ease-out);
+}
+
+@keyframes rr-toc-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.rr-toc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.rr-toc__heading {
+  min-width: 0;
+}
+
+.rr-toc__kicker {
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+}
+
+.rr-toc__title {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rr-toc__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rr-toc__action {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rr-toc__action:hover {
+  border-color: var(--rule);
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.rr-toc__action[aria-pressed='true'] {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.rr-toc__action:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.rr-toc__action--close {
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.rr-toc__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) 0 var(--space-6);
+}
+
+.rr-toc__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-toc__item {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: 9px var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rr-toc__item:hover {
+  background: var(--paper-sunk);
+}
+
+.rr-toc__item[aria-current='location'] {
+  background: var(--paper-sunk);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rr-toc__empty {
+  padding: var(--space-5) var(--space-4);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rr-toc__help {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+
+.rr-toc__help-intro {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rr-toc__help-title {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+}
+
+.rr-toc__shortcuts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.rr-toc__shortcut {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rr-toc__shortcut-label {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.rr-toc__shortcut-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.rr-toc__key kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 5px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+.rr-toc__shortcut-note {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.rr-toc__tips {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .rr-toc__panel {
+    width: min(320px, 92%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-toc__panel {
+    animation: none;
+  }
+}
