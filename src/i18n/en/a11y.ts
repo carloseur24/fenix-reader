@@ -62,4 +62,8 @@ export const a11y = {
   'a11y.expandStudyRail': 'Expand study rail',
 
   'a11y.expandStudyRailHint': 'Click or press Enter to expand the study rail',
+
+  'a11y.hideStudyRail': 'Hide study rail',
+
+  'a11y.hideStudyRailHint': 'Hide the study rail to widen the book (Alt+B)',
 } as const;
