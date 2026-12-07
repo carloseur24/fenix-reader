@@ -71,12 +71,15 @@ test.describe('EPUB reading, resume and appearance', () => {
     // The floating Aa trigger is hidden on a phone; the sheet row owns it.
     await openReaderSettings(page);
     await page.locator('[data-reader-appearance]').click();
+    const panel = page.locator('.appearance__panel');
+    await panel.getByRole('tab', { name: 'Type', exact: true }).click();
     await page.getByRole('button', { name: 'Lora', exact: true }).click();
 
     const size = page.locator('.appearance__range').first();
     await size.focus();
     for (let index = 0; index < 3; index += 1) await page.keyboard.press('ArrowRight');
 
+    await panel.getByRole('tab', { name: 'Theme', exact: true }).click();
     await page.getByRole('button', { name: 'Night theme' }).click();
     await page.getByRole('button', { name: 'Close appearance settings' }).click();
 
@@ -111,6 +114,42 @@ test.describe('EPUB reading, resume and appearance', () => {
     const settings = await idbAll(page, 'settings');
     const perBook = settings.find((row) => row.key === `appearance:${String(imported.id)}`);
     expect(perBook?.value).toMatchObject({ font: 'lora', size: 22 });
+  });
+
+  test('Ctrl +/− changes EPUB text size and Ctrl 0 resets it', async ({ page }) => {
+    const imported = await importViaHook(page, BOOK);
+    await openReader(page, String(imported.id));
+
+    const body = bookFrame(page).locator('body');
+    const fontSize = () =>
+      body.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+
+    expect(await fontSize()).toBe(19);
+
+    // The page lives in an iframe, so the shortcut must be captured there.
+    await body.press('Control+=');
+    await expect.poll(fontSize).toBeGreaterThan(19);
+    const zoomed = await fontSize();
+
+    await body.press('Control+0');
+    await expect.poll(fontSize).toBe(19);
+
+    await openReaderSettings(page);
+    await page.locator('[data-reader-appearance]').click();
+    await page
+      .locator('.appearance__panel')
+      .getByRole('tab', { name: 'Type', exact: true })
+      .click();
+    const zoomRow = page.locator('.appearance__zoom');
+    await expect(zoomRow).toBeVisible();
+    await expect(zoomRow).toContainText('100%');
+    await zoomRow.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(zoomRow).toContainText('125%');
+    expect(zoomed).toBeGreaterThan(19);
+
+    const settings = await idbAll(page, 'settings');
+    const perBook = settings.find((row) => row.key === `appearance:${String(imported.id)}`);
+    expect(perBook?.value).toMatchObject({ zoom: 125 });
   });
 
   test('bookmark → reload → row exists → jump lands on the same visible text', async ({
