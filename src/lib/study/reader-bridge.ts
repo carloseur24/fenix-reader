@@ -28,7 +28,7 @@ function registry(): HandleRegistry | null {
   return value as HandleRegistry;
 }
 
-/** The live EPUB handle, or null for PDFs / before the rendition mounts. */
+/** The live reader handle, or null before a reader (EPUB or PDF) mounts. */
 export function peekReaderHandle(): ReaderHandle | null {
   const handle = registry()?.handle ?? null;
   return handle && typeof handle.getLocation === 'function' ? handle : null;
@@ -117,7 +117,7 @@ export function goToEpubSection(handle: ReaderHandle, cfi?: string, spineIndex?:
   }
 }
 
-/** PDFs have no handle; Phase 7 owns this window event. */
+/** Fallback for a PDF surface that mounted before the shared handle did. */
 export function goToPdfPage(page: number): void {
   if (typeof window === 'undefined') return;
   if (!Number.isFinite(page)) return;
