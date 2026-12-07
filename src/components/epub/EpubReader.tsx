@@ -57,6 +57,21 @@ import type {
 } from '../../lib/epub/epub-types';
 import { loadEpubEngine } from '../../lib/epub/engine';
 import {
+  isContentsShortcut,
+  isEditableTarget,
+  isSwipeBlocker,
+  isTouchPointer,
+  pageTurnForKey,
+  swipeDirection,
+  type TurnDirection,
+} from '../../lib/reader/gestures';
+import ReaderBar from '../reader/ReaderBar';
+import EpubScale from './EpubScale';
+import ReaderLiveRegion, { type ReaderAnnouncement } from '../reader/ReaderLiveRegion';
+import ReaderNotice from '../reader/ReaderNotice';
+import ReaderPageNav from '../reader/ReaderPageNav';
+import { useEdgeTap } from '../../lib/reader/use-edge-tap';
+import {
   getViewPrefs,
   loadViewPrefs,
   subscribeViewPrefs,
@@ -64,8 +79,9 @@ import {
   type ReaderFlow,
   type ViewPrefs,
 } from '../../lib/reader/view-prefs';
+import ReaderTocDrawer from '../reader/ReaderTocDrawer';
+import type { ReaderTocEntry } from '../../lib/reader/toc';
 import ReaderState from './ReaderState';
-import TocDrawer from './TocDrawer';
 import { ReaderProvider } from './reader-context';
 import './reader.css';
 
@@ -74,7 +90,6 @@ interface Props {
 }
 
 type Status = 'opening' | 'ready' | 'fatal';
-type TurnDirection = 'next' | 'prev';
 type DisplayResult = 'ok' | 'error' | 'timeout';
 
 interface EpubFault {
@@ -89,11 +104,7 @@ interface EpubFault {
 }
 
 /** Spoken page position, kept structured so the live region translates live. */
-interface Announcement {
-  title: string;
-  page: number | null;
-  percent: number;
-}
+type Announcement = ReaderAnnouncement;
 
 /** Window event payloads for Phase 9 (notes/highlights). */
 interface SelectionEventDetail {
@@ -226,11 +237,6 @@ function displayWithTimeout(
 /** Below this the paginated manager has no column to lay out. */
 const MIN_VIEWER_BOX = 40;
 
-/* Swipe: horizontal-dominant, short, and never on a link or a selection. */
-const SWIPE_MIN_DISTANCE = 40;
-const SWIPE_MAX_MS = 700;
-/** A sideways gesture must beat its vertical component by this factor. */
-const SWIPE_DOMINANCE = 2;
 /** How long a collapsed layout gets to become measurable at boot. */
 const VIEWER_BOX_WAIT_MS = 3000;
 const FIRST_DISPLAY_TIMEOUT_MS = 12000;
@@ -388,74 +394,6 @@ function resolveSpineIndex(book: EpubBook, href: string): number | null {
   return null;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  const element = target as Element | null;
-  if (!element || typeof element.closest !== 'function') return false;
-  return Boolean(
-    element.closest(
-      'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"]',
-    ),
-  );
-}
-
-/**
- * One gesture rule for the parent stage and the rendition iframe.
- *
- * The chosen direction owns the primary axis; movement on the other axis is
- * noise. A slow drag is a selection, not a swipe. `performance.now()` deltas
- * come from the caller so a cancelled gesture can reset.
- */
-function swipeDirection(
-  dx: number,
-  dy: number,
-  elapsedMs: number,
-  direction: ViewPrefs['direction'],
-): TurnDirection | null {
-  if (!(elapsedMs > 0) || elapsedMs > SWIPE_MAX_MS) return null;
-  const primary = direction === 'horizontal' ? dx : dy;
-  const secondary = direction === 'horizontal' ? dy : dx;
-  if (Math.abs(primary) < SWIPE_MIN_DISTANCE) return null;
-  if (Math.abs(primary) < Math.abs(secondary) * SWIPE_DOMINANCE) return null;
-  // Negative primary (left/up) moves forward.
-  return primary < 0 ? 'next' : 'prev';
-}
-
-/** A pointerdown that must not start a swipe: links, images, controls, selections. */
-function isSwipeBlocker(target: EventTarget | null, win: Window | undefined): boolean {
-  const element = target as Element | null;
-  if (element && typeof element.closest === 'function') {
-    if (
-      element.closest(
-        'a, img, button, input, textarea, select, label, ' +
-          '[contenteditable="true"], [contenteditable=""], [role="textbox"]',
-      )
-    ) {
-      return true;
-    }
-  }
-  try {
-    const selection = win?.getSelection?.();
-    if (selection && selection.toString().trim()) return true;
-  } catch {
-    // A detached window has no selection to honour.
-  }
-  return false;
-}
-
-/**
- * A swipe is a finger, never a mouse drag — a mouse drag across the page is a
- * text selection. Some embedded browsers report an empty `pointerType`; only
- * then do we trust a coarse primary pointer.
- */
-function isTouchPointer(pointer: PointerEvent, win: Window | undefined): boolean {
-  if (pointer.pointerType === 'touch') return true;
-  if (pointer.pointerType) return false;
-  try {
-    return Boolean(win?.matchMedia?.('(pointer: coarse)')?.matches);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Tell the browser which axis this surface owns before any finger lands.
@@ -580,6 +518,8 @@ export default function EpubReader({ book }: Props) {
   const [activeHref, setActiveHref] = useState<string | null>(null);
   const [activeSpineIndex, setActiveSpineIndex] = useState<number | null>(null);
   const [percent, setPercent] = useState(0);
+  /** 1-based page and total, derived from generated locations. Null until ready. */
+  const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
   const [margin, setMargin] = useState<Appearance['margin']>(DEFAULT_APPEARANCE.margin);
   const [atStart, setAtStart] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
@@ -595,6 +535,33 @@ export default function EpubReader({ book }: Props) {
     tocOpenRef.current = false;
     setTocOpen(false);
   }, []);
+
+  const toggleToc = useCallback(() => {
+    if (tocOpenRef.current) closeToc();
+    else openToc();
+  }, [closeToc, openToc]);
+
+  /** The drawer is format-agnostic; this is the EPUB adapter. */
+  const drawerEntries = useMemo<ReaderTocEntry[]>(
+    () =>
+      tocEntries.map((entry, index) => ({
+        id: `epub-toc-${index}`,
+        label: entry.label,
+        depth: entry.depth,
+        href: entry.href,
+        spineIndex: entry.spineIndex,
+      })),
+    [tocEntries],
+  );
+
+  const activeTocId = useMemo(() => {
+    const index = tocEntries.findIndex(
+      (entry) =>
+        entry.href === activeHref &&
+        (entry.spineIndex === null || entry.spineIndex === activeSpineIndex),
+    );
+    return index >= 0 ? `epub-toc-${index}` : null;
+  }, [activeHref, activeSpineIndex, tocEntries]);
 
   const updateChrome = useCallback((location: EpubLocation) => {
     const cfi = location.start?.cfi;
@@ -617,6 +584,23 @@ export default function EpubReader({ book }: Props) {
     setActiveHref(active?.href ?? null);
     setActiveSpineIndex(active?.spineIndex ?? null);
     setPercent((previous) => (Math.abs(previous - nextPercent) < 0.0005 ? previous : nextPercent));
+
+    // Page numbers are a view of the generated location map: one "page" per
+    // location break. Before locations exist the field stays disabled.
+    const locations = locationsReadyRef.current ? epubRef.current?.locations : null;
+    if (locations && locations.length() > 1) {
+      const total = locations.length() - 1;
+      const index = locations.locationFromCfi(cfi);
+      const page = Math.min(total, Math.max(1, index + 1));
+      setPages((previous) =>
+        previous && previous.page === page && previous.total === total
+          ? previous
+          : { page, total },
+      );
+    } else {
+      setPages(null);
+    }
+
     setAtStart(Boolean(location.atStart));
     setAtEnd(Boolean(location.atEnd));
 
@@ -877,6 +861,9 @@ export default function EpubReader({ book }: Props) {
     [enablePersistence, syncLocation],
   );
 
+  const prevTap = useEdgeTap(() => void turn('prev'));
+  const nextTap = useEdgeTap(() => void turn('next'));
+
   const retry = useCallback(async () => {
     const rendition = renditionRef.current;
     const viewer = viewerRef.current;
@@ -905,16 +892,6 @@ export default function EpubReader({ book }: Props) {
   const dismissFault = useCallback(() => {
     retryTargetRef.current = null;
     setFault(null);
-  }, []);
-
-  /**
-   * The desktop dock's settings button. The appearance panel is owned by
-   * another island, so click its existing trigger rather than mounting a
-   * second copy of the panel (the same hand-off the phone settings sheet uses).
-   */
-  const openAppearance = useCallback(() => {
-    if (typeof document === 'undefined') return;
-    document.querySelector<HTMLElement>('.appearance__trigger')?.click();
   }, []);
 
   const goTo = useCallback(
@@ -975,9 +952,9 @@ export default function EpubReader({ book }: Props) {
   );
 
   const goToEntry = useCallback(
-    async (entry: TocEntry) => {
+    async (entry: ReaderTocEntry) => {
       const rendition = renditionRef.current;
-      if (!rendition) return;
+      if (!rendition || !entry.href) return;
       enablePersistence();
       setFault(null);
       retryTargetRef.current = entry.href;
@@ -999,7 +976,7 @@ export default function EpubReader({ book }: Props) {
 
       // Nav hrefs can be relative to the nav document; fall back to the
       // resolved spine index, which epub.js accepts as a number.
-      if (entry.spineIndex !== null) {
+      if (typeof entry.spineIndex === 'number') {
         retryTargetRef.current = entry.spineIndex;
         const indexed = await displayWithTimeout(rendition, entry.spineIndex, 8000);
         if (destroyedRef.current) return;
@@ -1017,6 +994,24 @@ export default function EpubReader({ book }: Props) {
       });
     },
     [enablePersistence, syncLocation],
+  );
+
+  /**
+   * Jump to a 1-based page from the generated location map. It reuses `goTo`
+   * so timeouts, faults and persistence behave exactly like a citation jump.
+   */
+  const goToPage = useCallback(
+    async (requested: number): Promise<void> => {
+      const locations = locationsReadyRef.current ? epubRef.current?.locations : null;
+      if (!locations || locations.length() < 2) return;
+      const total = locations.length() - 1;
+      if (!Number.isFinite(requested)) return;
+      const page = Math.min(total, Math.max(1, Math.round(requested)));
+      const cfi = locations.cfiFromLocation(page - 1);
+      if (typeof cfi !== 'string' || !cfi) return;
+      await goTo({ cfi });
+    },
+    [goTo],
   );
 
   const repaintPalette = useCallback(() => {
@@ -1222,6 +1217,7 @@ export default function EpubReader({ book }: Props) {
     setActiveHref(null);
     setActiveSpineIndex(null);
     setPercent(0);
+    setPages(null);
     setAtStart(false);
     setAtEnd(false);
     setAnnouncement(null);
@@ -1333,10 +1329,20 @@ export default function EpubReader({ book }: Props) {
 
       const onKeyDown = (event: Event): void => {
         const keyboard = event as KeyboardEvent;
-        if (keyboard.defaultPrevented || keyboard.metaKey || keyboard.ctrlKey || keyboard.altKey) {
+        if (keyboard.defaultPrevented) return;
+        if (isEditableTarget(keyboard.target)) return;
+
+        // Ctrl/Cmd+Shift+C toggles Contents, even while the book has focus:
+        // the rendition lives in its own document, so the outer listener
+        // would never see this key.
+        if (isContentsShortcut(keyboard)) {
+          keyboard.preventDefault();
+          keyboard.stopPropagation();
+          toggleToc();
           return;
         }
-        if (isEditableTarget(keyboard.target)) return;
+
+        if (keyboard.metaKey || keyboard.ctrlKey || keyboard.altKey) return;
 
         if (keyboard.key === 'Escape') {
           if (tocOpenRef.current) {
@@ -1349,18 +1355,10 @@ export default function EpubReader({ book }: Props) {
         // Page-turn keys follow the chosen axis. Continuous reading owns its
         // own scrolling, so the arrows stay native there.
         const prefs = viewPrefsRef.current;
-        if (prefs.flow !== 'fixed') return;
-        const horizontal = prefs.direction === 'horizontal';
-        if (keyboard.key === 'PageUp' || (horizontal ? keyboard.key === 'ArrowLeft' : keyboard.key === 'ArrowUp')) {
-          keyboard.preventDefault();
-          void turn('prev');
-        } else if (
-          keyboard.key === 'PageDown' ||
-          (horizontal ? keyboard.key === 'ArrowRight' : keyboard.key === 'ArrowDown')
-        ) {
-          keyboard.preventDefault();
-          void turn('next');
-        }
+        const direction = pageTurnForKey(keyboard.key, prefs.flow, prefs.direction);
+        if (!direction) return;
+        keyboard.preventDefault();
+        void turn(direction);
       };
 
       const onClick = (event: Event): void => {
@@ -2142,6 +2140,7 @@ export default function EpubReader({ book }: Props) {
     repaintPalette,
     schedulePersist,
     settleReadyWaiters,
+    toggleToc,
     turn,
     updateChrome,
   ]);
@@ -2321,8 +2320,18 @@ export default function EpubReader({ book }: Props) {
     if (typeof document === 'undefined') return;
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented) return;
       if (isEditableTarget(event.target)) return;
+
+      // Ctrl/Cmd+Shift+C is the keyboard twin of the Contents button.
+      if (isContentsShortcut(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleToc();
+        return;
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
 
       if (event.key === 'Escape') {
         if (tocOpenRef.current) {
@@ -2333,27 +2342,15 @@ export default function EpubReader({ book }: Props) {
       }
       if (tocOpenRef.current) return;
       const prefs = viewPrefsRef.current;
-      if (prefs.flow !== 'fixed') return;
-      const horizontal = prefs.direction === 'horizontal';
-
-      if (
-        event.key === 'PageUp' ||
-        (horizontal ? event.key === 'ArrowLeft' : event.key === 'ArrowUp')
-      ) {
-        event.preventDefault();
-        void turn('prev');
-      } else if (
-        event.key === 'PageDown' ||
-        (horizontal ? event.key === 'ArrowRight' : event.key === 'ArrowDown')
-      ) {
-        event.preventDefault();
-        void turn('next');
-      }
+      const direction = pageTurnForKey(event.key, prefs.flow, prefs.direction);
+      if (!direction) return;
+      event.preventDefault();
+      void turn(direction);
     };
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closeToc, turn]);
+  }, [closeToc, toggleToc, turn]);
 
   /* ---------------------------------------------------------------- */
   /* Render                                                           */
@@ -2399,6 +2396,61 @@ export default function EpubReader({ book }: Props) {
     );
   }
 
+  const openAppearance = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    document.querySelector<HTMLElement>('.appearance__trigger')?.click();
+  }, []);
+
+  const bar = (
+    <ReaderBar
+      variant="epub"
+      title={displayTitle}
+      subtitle={
+        chapterTitle || (status === 'opening' ? t('reader.opening') : t('reader.reading'))
+      }
+      ariaLabel={t('reader.readingControls')}
+      toc={{ expanded: tocOpen, disabled: status === 'opening', onOpen: openToc }}
+      onSettings={openAppearance}
+      scale={<EpubScale bookId={book.id} disabled={status === 'opening'} />}
+      classes={{
+        root: 'rr-epub__bar',
+        start: 'rr-epub__bar-start',
+        tool: 'rr-epub__tool',
+        back: 'rr-epub__home',
+        contents: 'rr-epub__contents',
+        contentsIcon: 'rr-epub__icon',
+        contentsLabel: 'rr-epub__tool-label',
+        title: 'rr-epub__title',
+        book: 'rr-epub__book',
+        subtitle: 'rr-epub__chapter',
+        controls: 'rr-epub__controls',
+        settings: 'rr-epub__settings',
+      }}
+      pageNav={
+        <ReaderPageNav
+          current={pages?.page ?? null}
+          total={pages?.total ?? null}
+          percent={percent}
+          canPrev={!atStart}
+          canNext={!atEnd}
+          showButtons={effectiveFlow === 'fixed'}
+          disabled={status === 'opening'}
+          inputId="epub-page-input"
+          onPrev={() => void turn('prev')}
+          onNext={() => void turn('next')}
+          onJump={(page) => void goToPage(page)}
+          classes={{
+            button: 'rr-epub__tool rr-epub__nav',
+            form: 'rr-epub__jump',
+            input: 'rr-epub__jump-input',
+            total: 'rr-epub__jump-total',
+            percent: 'rr-epub__percent',
+          }}
+        />
+      }
+    />
+  );
+
   return (
     <ReaderProvider handle={handle}>
       <section
@@ -2410,69 +2462,7 @@ export default function EpubReader({ book }: Props) {
         style={{ '--rr-progress': percent } as CSSProperties}
         aria-label={t('reader.readerLabel', { title: displayTitle })}
       >
-        <nav className="rr-epub__bar" aria-label={t('reader.readingControls')}>
-          <a className="rr-epub__tool rr-epub__home" href="/" aria-label={t('reader.backToLibrary')}>
-            <span aria-hidden="true">‹</span>
-          </a>
-
-          <button
-            type="button"
-            className="rr-epub__tool"
-            aria-haspopup="dialog"
-            aria-expanded={tocOpen}
-            disabled={status === 'opening'}
-            onClick={openToc}
-          >
-            {t('reader.contents')}
-          </button>
-
-          <div className="rr-epub__title">
-            <span className="rr-epub__book">{displayTitle}</span>
-            <span className="rr-epub__chapter">
-              {chapterTitle ||
-                (status === 'opening' ? t('reader.opening') : t('reader.reading'))}
-            </span>
-          </div>
-
-          <div className="rr-epub__controls">
-            {effectiveFlow === 'fixed' ? (
-              <button
-                type="button"
-                className="rr-epub__tool rr-epub__nav"
-                aria-label={t('reader.previousPage')}
-                disabled={status === 'opening' || atStart}
-                onClick={() => void turn('prev')}
-              >
-                ‹
-              </button>
-            ) : null}
-            <span className="rr-epub__percent" aria-hidden="true">
-              {Math.round(percent * 100)}%
-            </span>
-            {effectiveFlow === 'fixed' ? (
-              <button
-                type="button"
-                className="rr-epub__tool rr-epub__nav"
-                aria-label={t('reader.nextPage')}
-                disabled={status === 'opening' || atEnd}
-                onClick={() => void turn('next')}
-              >
-                ›
-              </button>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            className="rr-epub__tool rr-epub__settings"
-            data-appearance-handoff
-            aria-label={t('reader.readingSettings')}
-            aria-haspopup="dialog"
-            onClick={openAppearance}
-          >
-            <span aria-hidden="true">Aa</span>
-          </button>
-        </nav>
+        {bar}
 
         <div
           ref={viewportRef}
@@ -2499,7 +2489,7 @@ export default function EpubReader({ book }: Props) {
               type="button"
               className="rr-epub__arrow rr-epub__arrow--prev"
               aria-label={t('reader.previousPage')}
-              onClick={() => void turn('prev')}
+              {...prevTap}
             >
               <span aria-hidden="true">‹</span>
             </button>
@@ -2510,7 +2500,7 @@ export default function EpubReader({ book }: Props) {
               type="button"
               className="rr-epub__arrow rr-epub__arrow--next"
               aria-label={t('reader.nextPage')}
-              onClick={() => void turn('next')}
+              {...nextTap}
             >
               <span aria-hidden="true">›</span>
             </button>
@@ -2524,57 +2514,48 @@ export default function EpubReader({ book }: Props) {
           ) : null}
 
           {fault ? (
-            <div
-              className={`rr-epub__fault rr-epub__fault--${fault.retry ? 'error' : 'notice'}`}
+            <ReaderNotice
               role={fault.retry ? 'alert' : 'status'}
-            >
-              <p className="rr-epub__fault-title">{t(fault.title)}</p>
-              <p className="rr-epub__fault-detail">{t(fault.detail as MessageKey)}</p>
-              <div className="rr-epub__fault-actions">
-                {fault.retry ? (
-                  <button
-                    type="button"
-                    className="rr-epub__fault-action"
-                    autoFocus
-                    onClick={() => void retry()}
-                  >
-                    {t('common.tryAgain')}
-                  </button>
-                ) : null}
-                {fault.library ? (
-                  <a className="rr-epub__fault-action" href="/">
-                    {t('reader.library')}
-                  </a>
-                ) : null}
-                <button type="button" className="rr-epub__fault-action" onClick={dismissFault}>
-                  {t('common.dismiss')}
-                </button>
-              </div>
-            </div>
+              title={t(fault.title)}
+              body={t(fault.detail as MessageKey)}
+              actions={[
+                ...(fault.retry
+                  ? [
+                      {
+                        id: 'retry',
+                        label: t('common.tryAgain'),
+                        autoFocus: true,
+                        onClick: () => void retry(),
+                      },
+                    ]
+                  : []),
+                ...(fault.library
+                  ? [{ id: 'library', label: t('reader.library'), href: '/' }]
+                  : []),
+                {
+                  id: 'dismiss',
+                  label: t('common.dismiss'),
+                  onClick: dismissFault,
+                },
+              ]}
+              classes={{
+                root: `rr-epub__fault rr-epub__fault--${fault.retry ? 'error' : 'notice'}`,
+                title: 'rr-epub__fault-title',
+                body: 'rr-epub__fault-detail',
+                actions: 'rr-epub__fault-actions',
+                action: 'rr-epub__fault-action',
+              }}
+            />
           ) : null}
         </div>
 
-        <div className="visually-hidden" aria-live="polite" aria-atomic="true">
-          {announcement
-            ? announcement.page !== null
-              ? t('reader.announcementPage', {
-                  title: announcement.title,
-                  page: announcement.page,
-                  percent: announcement.percent,
-                })
-              : t('reader.announcementPercent', {
-                  title: announcement.title,
-                  percent: announcement.percent,
-                })
-            : ''}
-        </div>
+        <ReaderLiveRegion announcement={announcement} />
 
-        <TocDrawer
+        <ReaderTocDrawer
           open={tocOpen}
           bookTitle={displayTitle}
-          entries={tocEntries}
-          activeHref={activeHref}
-          activeSpineIndex={activeSpineIndex}
+          entries={drawerEntries}
+          activeId={activeTocId}
           onClose={closeToc}
           onSelect={(entry) => void goToEntry(entry)}
         />
