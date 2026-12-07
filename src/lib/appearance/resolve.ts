@@ -15,11 +15,27 @@ import {
   type Appearance,
   type FontId,
 } from '../contracts';
+import {
+  DEFAULT_ZOOM_PERCENT,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  clampZoomPercent,
+  nextZoomPercent,
+} from '../reader/zoom';
+
+export { ZOOM_MAX, ZOOM_MIN };
 
 export const SIZE_MIN = 16;
-export const SIZE_MAX = 26;
+export const SIZE_MAX = 40;
 export const LINE_HEIGHT_MIN = 1.4;
 export const LINE_HEIGHT_MAX = 1.9;
+
+/**
+ * Reading zoom for EPUB. The table itself lives in `lib/reader/zoom` and is
+ * shared with the PDF toolbar, so 50 %, 80 %, 100 %, 125 % … mean the same
+ * steps on both readers even though EPUB scales text and PDF scales pages.
+ */
+export const DEFAULT_ZOOM = DEFAULT_ZOOM_PERCENT;
 
 const FONT_IDS = new Set<string>(FONTS.map((font) => font.id));
 const MARGINS = new Set<string>(['narrow', 'medium', 'wide']);
@@ -51,7 +67,7 @@ export function defaultAppearanceForViewport(viewportWidth?: number): Appearance
   return appearance;
 }
 
-/** 16–26 px, whole pixels. */
+/** 16–40 px, whole pixels. */
 export function clampSize(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_APPEARANCE.size;
   return Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(value)));
@@ -62,6 +78,24 @@ export function clampLineHeight(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_APPEARANCE.lineHeight;
   const clamped = Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, value));
   return Math.round(clamped * 10) / 10;
+}
+
+/** 80–400 %, whole percentage points. */
+export function clampZoom(value: number): number {
+  return clampZoomPercent(value);
+}
+
+/** Next shared zoom step in `direction`. */
+export function nextZoomStep(current: number, direction: 1 | -1): number {
+  return nextZoomPercent(current, direction);
+}
+
+/** The font size actually painted: the base size scaled by the zoom percent. */
+export function effectiveFontSize(appearance: Appearance): number {
+  const base = clampSize(Number(appearance.size));
+  const rawZoom = Number(appearance.zoom);
+  const zoom = Number.isFinite(rawZoom) ? clampZoom(rawZoom) : DEFAULT_ZOOM;
+  return Math.round(base * zoom) / 100;
 }
 
 function toFiniteNumber(value: unknown): number | null {
@@ -103,7 +137,10 @@ export function normalizeAppearance(value: unknown): Appearance {
 
   const justify = typeof input.justify === 'boolean' ? input.justify : DEFAULT_APPEARANCE.justify;
 
-  return { font, size, lineHeight, margin, justify };
+  const rawZoom = toFiniteNumber(input.zoom);
+  const zoom = rawZoom === null ? DEFAULT_APPEARANCE.zoom : clampZoom(rawZoom);
+
+  return { font, size, lineHeight, margin, justify, zoom };
 }
 
 /** Shallow patch followed by the same validation used on stored rows. */
@@ -121,6 +158,7 @@ export function appearancesEqual(a: Appearance, b: Appearance): boolean {
     a.size === b.size &&
     a.lineHeight === b.lineHeight &&
     a.margin === b.margin &&
-    a.justify === b.justify
+    a.justify === b.justify &&
+    a.zoom === b.zoom
   );
 }
