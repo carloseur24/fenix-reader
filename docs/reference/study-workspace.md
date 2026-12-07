@@ -28,13 +28,26 @@ global sheets. The rail is always scoped to the book in the address bar. The old
 - `src/components/study/StudyShell.tsx` owns the header, `StudyNav` and **the
   only vertical scroll region**. Views must not add `overflow-y: auto` to a
   page-level container.
+- `src/layouts/AppShell.astro` renders `#reader-top-bar-slot` above both panes.
+  On desktop the EPUB reader portals its bar there (Contents, chapter, page
+  field, page controls, appearance); the shell reserves the bar height so no
+  book text is painted underneath it. `Ctrl/Cmd+Shift+C` toggles Contents, and
+  the drawer's `?` button swaps the chapter list for the tips/shortcuts panel.
 - `src/components/study/StudyNav.tsx` is a real `role="tablist"` with four
-  icon+label tabs, roving tabindex, Left/Right wrap, Home/End, and
-  `aria-controls` only on the selected tab (inactive panels are unmounted).
-- Desktop keeps the resizable 480–640 px rail and double-click collapse. Mobile
-  uses the same `<aside>` as a `100dvh` sheet: backdrop, close button, Escape,
-  focus trap, body-scroll lock and focus return to the opener. The reader top
-  bar's **Study** button opens it; there is no second floating entry.
+  icon+label tabs, roving tabindex, Home/End, and `aria-controls` only on the
+  selected tab (inactive panels are unmounted). On desktop the Left/Right
+  arrows are left to the reader so a focused tab never blocks a page turn; the
+  mobile sheet, which has no reader behind it, also wraps with Left/Right.
+- Desktop keeps the resizable 480–640 px rail, the header's **hide** control
+  (`‹`, ≥1024 px only) and a double-click/Enter collapse, plus `Alt+B`
+  (`Ctrl/Cmd+B` where the browser does not reserve it). The collapsed state is
+  a durable preference: it lives in `localStorage['rr:rail-collapsed']`, is
+  restored on `<html class="rail-collapsed">` before first paint, and follows
+  the reader across reloads and navigation. Only reopening the rail (seam,
+  button or shortcut) clears it. Mobile uses the same `<aside>` as a `100dvh`
+  sheet: backdrop, close button, Escape, focus trap, body-scroll lock and focus
+  return to the opener. The reader top bar's **Study** button opens it; there is
+  no second floating entry.
 - `src/components/study/StudyViewBoundary.tsx` wraps the active view. A broken
   view shows one sentence and Retry; the reader and the other views stay alive.
 
@@ -180,8 +193,8 @@ src/components/player/PlayerBar.tsx          music surface
   delete behavior, 200-case property gate.
 - `tests/unit/db-v2.test.ts` — real v1→v2 migration with preserved rows and a
   working `tasks` store.
-- `tests/e2e/study-shell.spec.ts` — four tabs, one scroll, tablist keyboard,
-  accessible names, chip contrast.
+- `tests/e2e/study-shell.spec.ts` — four tabs, one scroll, desktop arrows
+  paging the reader from a focused tab, accessible names, chip contrast.
 - `tests/e2e/study-bookmarks.spec.ts` — linked notes, delete keeps the note.
 - `tests/e2e/study-notes.spec.ts` — bookmark link, delete keeps the bookmark.
 - `tests/e2e/study-mobile.spec.ts` — full-height sheet, focus trap, composer,
