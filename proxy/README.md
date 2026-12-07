@@ -14,6 +14,12 @@ to start on a non-loopback host without a token, allowlists upstream hosts,
 pins the resolved address, refuses redirects, and caps every buffer. This
 document is the deployment checklist; the code and this file must stay in sync.
 
+The hosted Netlify build is the one exception: it deploys
+`netlify/functions/chat.ts` at `/api/chat` for the `custom` provider (see
+“Netlify deployment” below). That is a separate, purpose-built function — not
+this handler — and it is the only reason the browser talks to a same-origin
+proxy in production.
+
 ## Why this is not a route by default
 
 `astro.config.mjs` uses `output: 'static'` and the default deploy is a static
@@ -55,9 +61,9 @@ Node service. The escape hatch is a file you copy when you need it.
    PUBLIC_USE_PROXY=true
    ```
 
-   Only `PUBLIC_*` variables reach client code. This one only enables the
-   “Retry through local proxy” button after a CORS failure; it sends nothing by
-   itself.
+   Only `PUBLIC_*` variables reach client code. With it on, the runner sends
+   `custom` chat requests to `/api/chat` instead of calling the gateway
+   directly; every other provider is unchanged.
 
 ## Deployment checklist
 
@@ -236,6 +242,44 @@ your existing authentication and HTTPS, or do not use it.
 
 and expects the provider's SSE response back. The client parses the same three
 wire formats either way, so nothing else changes when the proxy is enabled.
+
+## Netlify deployment (hosted)
+
+The Netlify site is static, so a hosted build cannot use the Node handler
+above. Instead, `netlify/functions/chat.ts` is a Netlify Functions v2 function
+that declares its own path:
+
+```txt
+POST /api/chat   →  netlify/functions/chat.ts
+```
+
+`netlify.toml` sets `[functions] directory = "netlify/functions"` and
+`PUBLIC_USE_PROXY = "true"` for the build. With that flag, `src/lib/agent/runner.ts`
+sends `custom` chat requests to `/api/chat`; every other provider keeps its
+direct browser path. The function streams the gateway's SSE response back
+unchanged.
+
+| Control | Value |
+|---|---|
+| Accepted provider | `custom` only |
+| Allowed upstream hosts | `PROXY_ALLOWED_HOSTS` (default `opencode.ai`) |
+| Extra browser origins | `PROXY_ALLOWED_ORIGINS` (the function's own origin is always allowed) |
+| Scheme | HTTPS only |
+| Same-origin gate | `Origin` + `Sec-Fetch-Site`, JSON-only POST |
+| Request body | 2 MiB |
+| Success stream | 32 MiB, then aborted |
+| Error body | 8 KiB, key-shaped strings redacted |
+| Rate limit | 30 POSTs/minute per client IP (best effort per instance) |
+| Redirects | Refused (`502`) |
+| Platform | 60-second streaming limit, 20 MB response limit |
+
+To point the reader at a different OpenAI-compatible gateway, add its hostname
+to `PROXY_ALLOWED_HOSTS` in the Netlify environment and use
+`https://<host>/.../v1` as the Custom base URL.
+
+The key still travels browser → Netlify Function → gateway. The function stores
+nothing and adds no server-side secret; each reader spends their own key. The
+same-origin gate is the CSRF control, so do not add a route that skips it.
 
 ## Verifying this file
 
