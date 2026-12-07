@@ -15,14 +15,21 @@
  * canvas is covered by a skeleton until that first paint, so page 1 never
  * flashes for a reader who stopped on page 87.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
 import { useT } from '../../i18n';
-import type { BookRecord } from '../../lib/contracts';
+import type { BookRecord, ReaderHandle } from '../../lib/contracts';
 import { get } from '../../lib/db';
 import { resolveBookId } from '../../lib/navigation';
+import { loadPdfOutline } from '../../lib/pdf/outline';
+import type { ReaderTocEntry } from '../../lib/reader/toc';
+import ReaderBar from '../reader/ReaderBar';
+import ReaderLiveRegion from '../reader/ReaderLiveRegion';
+import ReaderPageNav from '../reader/ReaderPageNav';
+import ReaderTocDrawer from '../reader/ReaderTocDrawer';
+import { ReaderProvider } from '../epub/reader-context';
 import {
   PAGE_RENDER_TIMEOUT_MS,
   awaitPdfDocument,
@@ -39,13 +46,8 @@ import {
   tooLargeProblem,
   type PdfProblem,
 } from '../../lib/pdf/errors';
-import {
-  PDF_FIT_MODES,
-  defaultPdfFit,
-  loadPdfFit,
-  savePdfFit,
-  type PdfFit,
-} from '../../lib/pdf/fit';
+import { defaultPdfFit, type PdfFit } from '../../lib/pdf/fit';
+import { usePdfFit } from '../../lib/pdf/use-pdf-fit';
 import { createPdfProgressWriter, type PdfProgressWriter } from '../../lib/pdf/progress';
 import {
   DEFAULT_ZOOM_INDEX,
@@ -58,18 +60,23 @@ import {
   spreadStart,
 } from '../../lib/pdf/view';
 import { useViewPrefs } from '../../lib/reader/use-view-prefs';
-import type { ReaderDirection } from '../../lib/reader/view-prefs';
+import {
+  isContentsShortcut,
+  isSwipeBlocker,
+  isTouchPointer,
+  swipeDirection,
+} from '../../lib/reader/gestures';
+import { useEdgeTap } from '../../lib/reader/use-edge-tap';
 import PdfContinuous from './PdfContinuous';
 import { PdfOpeningState, PdfProblemCard } from './PdfMessage';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
-  MinusIcon,
   MoonIcon,
-  PlusIcon,
   RotateIcon,
 } from './PdfIcons';
+import ReadingScale from '../reader/ReadingScale';
 import './pdf-reader.css';
 
 interface Props {
@@ -83,6 +90,17 @@ interface Props {
  * page index for every entry before it draws anything.
  */
 const MAX_PDF_PAGES = 10_000;
+
+/**
+ * Continuous reading scroll amounts, as a fraction of the visible stage.
+ * Arrow keys move one comfortable slice so a reader can follow the text line by
+ * line; Page keys still move almost a full viewport. Both are measured against
+ * the stage height on the press, so a resized window or zoom keeps the movement
+ * proportional instead of jumping by a stale pixel count.
+ */
+const ARROW_SCROLL_RATIO = 0.12;
+const PAGE_SCROLL_RATIO = 0.85;
+const MIN_SCROLL_STEP_PX = 48;
 
 type Phase = 'resolving' | 'foreign' | 'opening' | 'ready' | 'error';
 
@@ -116,53 +134,47 @@ function pdfFileName(title: string): string {
   return `${cleaned || 'document'}.pdf`;
 }
 
+/** Settle with a value or `'timeout'`; never leaves a timer behind. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve('timeout');
+    }, ms);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+/** The current page's text, the PDF analogue of a reader chapter. */
+async function readPageText(doc: PDFDocumentProxy, page: number): Promise<string> {
+  const pdfPage = await doc.getPage(page);
+  const content = await pdfPage.getTextContent();
+  const text = content.items
+    .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
+    .join(' ');
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 interface EdgeTapProps {
   side: 'prev' | 'next';
   label: string;
   disabled: boolean;
   onTap: () => void;
-}
-
-/* Swipe: along the chosen axis, short, and never on a control or selection. */
-const SWIPE_MIN_DISTANCE = 40;
-const SWIPE_MAX_MS = 700;
-/** A page-turn gesture must beat the other axis by this factor. */
-const SWIPE_DOMINANCE = 2;
-
-function isTouchPointer(pointer: PointerEvent): boolean {
-  if (pointer.pointerType === 'touch' || pointer.pointerType === 'pen') return true;
-  if (pointer.pointerType) return false;
-  try {
-    return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
-  } catch {
-    return false;
-  }
-}
-
-function isSwipeBlocker(target: EventTarget | null): boolean {
-  const element = target as Element | null;
-  if (!element || typeof element.closest !== 'function') return false;
-  const control = element.closest(
-    'a, button, input, textarea, select, label, [contenteditable="true"], [role="textbox"]',
-  );
-  // The invisible edge taps live over the page. A swipe that starts there is
-  // still a swipe; their own distance check keeps a tap from firing twice.
-  return Boolean(control && !control.closest('.pdf-tap'));
-}
-
-function swipeDirection(
-  dx: number,
-  dy: number,
-  elapsedMs: number,
-  axis: ReaderDirection,
-): 1 | -1 | null {
-  if (!(elapsedMs > 0) || elapsedMs > SWIPE_MAX_MS) return null;
-  const primary = axis === 'horizontal' ? dx : dy;
-  const secondary = axis === 'horizontal' ? dy : dx;
-  if (Math.abs(primary) < SWIPE_MIN_DISTANCE) return null;
-  if (Math.abs(primary) < Math.abs(secondary) * SWIPE_DOMINANCE) return null;
-  // Negative primary (left/up) moves forward.
-  return primary < 0 ? 1 : -1;
 }
 
 /**
@@ -172,7 +184,7 @@ function swipeDirection(
  * page never skips it.
  */
 function EdgeTap({ side, label, disabled, onTap }: EdgeTapProps) {
-  const press = useRef<{ x: number; y: number } | null>(null);
+  const tap = useEdgeTap(onTap);
 
   return (
     <button
@@ -180,28 +192,7 @@ function EdgeTap({ side, label, disabled, onTap }: EdgeTapProps) {
       className={`pdf-tap pdf-tap--${side}`}
       aria-label={label}
       disabled={disabled}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        press.current = { x: event.clientX, y: event.clientY };
-      }}
-      onPointerUp={(event) => {
-        const start = press.current;
-        press.current = null;
-        if (!start) return;
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) return;
-        onTap();
-      }}
-      onPointerCancel={() => {
-        press.current = null;
-      }}
-      onPointerLeave={() => {
-        press.current = null;
-      }}
-      onClick={(event) => {
-        // detail === 0 means a keyboard / assistive-tech activation; touch and
-        // mouse already went through the pointer handler above.
-        if (event.detail === 0) onTap();
-      }}
+      {...tap}
     >
       <span className={`pdf-tap__hint pdf-tap__hint--${side}`} aria-hidden="true">
         {side === 'prev' ? <ChevronLeftIcon /> : <ChevronRightIcon />}
@@ -224,18 +215,19 @@ export default function PdfReader({ bookId = '' }: Props) {
   const [rotation, setRotation] = useState(0);
   const [stageWidth, setStageWidth] = useState(0);
   const [stageHeight, setStageHeight] = useState(0);
-  /** The reader's explicit choice; `null` follows the viewport default. */
-  const [fitChoice, setFitChoice] = useState<PdfFit | null>(null);
+  /** The shared fit choice; `null` follows the viewport default. */
+  const fitChoice = usePdfFit();
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 0 : window.innerWidth,
   );
   const [problem, setProblem] = useState<PdfProblem | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [jumpValue, setJumpValue] = useState('1');
   const [paintedPage, setPaintedPage] = useState<number | null>(null);
   const [rendering, setRendering] = useState(false);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [scrollRequest, setScrollRequest] = useState({ page: 1, token: 0 });
+  const [tocEntries, setTocEntries] = useState<ReaderTocEntry[]>([]);
+  const [tocOpen, setTocOpen] = useState(false);
 
   // Dim is a page-level decision on top of the room's theme: night starts dim,
   // the toggle overrides it, and a theme change hands control back to the room.
@@ -266,6 +258,14 @@ export default function PdfReader({ bookId = '' }: Props) {
   // sheet. Width/fill have room to scroll and would fight every swipe; those
   // modes stay available in horizontal fixed and in continuous.
   const effectiveFit: PdfFit = fixed && direction === 'vertical' ? 'page' : fit;
+  // The appearance panel writes the shared fit store directly. Remember the
+  // last value so a change there still parks the sheet back at the top.
+  const lastFitRef = useRef<PdfFit>(effectiveFit);
+  useEffect(() => {
+    if (lastFitRef.current === effectiveFit) return;
+    lastFitRef.current = effectiveFit;
+    scrollResetRef.current = 'page';
+  }, [effectiveFit]);
   const safeTotal = Math.max(1, numPages);
   const displayStart = spreadStart(page, safeTotal, spread);
   const displayEnd = spreadEnd(displayStart, safeTotal, spread);
@@ -273,6 +273,17 @@ export default function PdfReader({ bookId = '' }: Props) {
   const canGoBack = ready && displayStart > 1;
   const canGoForward = ready && displayEnd < numPages;
   const downloadName = pdfFileName(book?.title ?? 'document');
+
+  /** The current section is the last outline row at or before the page. */
+  const activeTocId = useMemo(() => {
+    let active: ReaderTocEntry | null = null;
+    for (const entry of tocEntries) {
+      if (typeof entry.page !== 'number') continue;
+      if (entry.page <= displayStart) active = entry;
+      else break;
+    }
+    return active?.id ?? null;
+  }, [displayStart, tocEntries]);
 
   /**
    * The incoming half of a swipe: the fixed render effect calls this once the
@@ -308,6 +319,8 @@ export default function PdfReader({ bookId = '' }: Props) {
     setDoc(null);
     setNumPages(0);
     setPaintedPage(null);
+    setTocEntries([]);
+    setTocOpen(false);
     setRendering(false);
     setStageWidth(0);
     setStageHeight(0);
@@ -359,7 +372,6 @@ export default function PdfReader({ bookId = '' }: Props) {
       const restore = restoredPage(saved?.page);
       pageRef.current = restore;
       setPage(restore);
-      setJumpValue(String(restore));
       setBook(record);
       setPhase('opening');
 
@@ -411,7 +423,6 @@ export default function PdfReader({ bookId = '' }: Props) {
         pageRef.current = start;
         numPagesRef.current = loaded.numPages;
         setPage(start);
-        setJumpValue(String(start));
         setNumPages(loaded.numPages);
         setDoc(loaded);
         setPhase('ready');
@@ -446,6 +457,27 @@ export default function PdfReader({ bookId = '' }: Props) {
   }, [resolvedId, attempt]);
 
   /* ---------------------------------------------------------------- */
+  /* Contents: pdf.js outline → shared drawer entries                   */
+  /* ---------------------------------------------------------------- */
+  useEffect(() => {
+    if (!doc) {
+      setTocEntries([]);
+      return;
+    }
+    let cancelled = false;
+    void loadPdfOutline(doc)
+      .then((entries) => {
+        if (!cancelled) setTocEntries(entries);
+      })
+      .catch(() => {
+        if (!cancelled) setTocEntries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [doc]);
+
+  /* ---------------------------------------------------------------- */
   /* Resume writer: 400 ms debounce + the two unload-safe flushes      */
   /* ---------------------------------------------------------------- */
   useEffect(() => {
@@ -474,7 +506,6 @@ export default function PdfReader({ bookId = '' }: Props) {
   // the debounced IndexedDB write once the document is actually open.
   useEffect(() => {
     pageRef.current = page;
-    setJumpValue(String(page));
     if (phase === 'ready' && numPages > 0) {
       progressWriterRef.current?.schedule(page, numPages);
     }
@@ -499,18 +530,8 @@ export default function PdfReader({ bookId = '' }: Props) {
   }, []);
 
   /* ---------------------------------------------------------------- */
-  /* Fit preference: stored choice, or the viewport default            */
+  /* Viewport default for the fit preference                           */
   /* ---------------------------------------------------------------- */
-  useEffect(() => {
-    let cancelled = false;
-    void loadPdfFit().then((saved) => {
-      if (!cancelled && saved) setFitChoice(saved);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Rotation and window resizes change which mode is the sensible default.
   // The stage's ResizeObserver redraws; this debounced listener keeps the
   // default itself in step with the viewport, and never touches the page.
@@ -718,7 +739,6 @@ export default function PdfReader({ bookId = '' }: Props) {
       if (total < 1) return;
       const next = clampPage(target, total);
       if (next === pageRef.current) {
-        setJumpValue(String(next));
         if (flow === 'continuous') {
           setScrollRequest((current) => ({ page: next, token: current.token + 1 }));
         }
@@ -744,6 +764,39 @@ export default function PdfReader({ bookId = '' }: Props) {
     [goToPage, spread],
   );
 
+  const goToEntry = useCallback(
+    (entry: ReaderTocEntry) => {
+      if (typeof entry.page === 'number') goToPage(entry.page);
+    },
+    [goToPage],
+  );
+
+  /**
+   * PDFs publish the same frozen `ReaderHandle` as EPUBs. A PDF has pages, not
+   * chapters: `getLocation` is the page, `getChapterText` is the current page's
+   * text layer, and typography is an honest no-op (the page is a bitmap).
+   */
+  const handle = useMemo<ReaderHandle>(
+    () => ({
+      goTo: (location) => {
+        if (typeof location?.page === 'number' && Number.isFinite(location.page)) {
+          goToPage(location.page);
+        }
+      },
+      getLocation: () => ({ page: pageRef.current }),
+      applyAppearance: () => {
+        // The PDF page is a bitmap; only dim/zoom apply, and those are reader
+        // state, not the shared appearance record.
+      },
+      getChapterText: async () => {
+        if (!doc) return '';
+        const result = await withTimeout(readPageText(doc, pageRef.current), 5000);
+        return result === 'timeout' ? '' : result;
+      },
+    }),
+    [doc, goToPage],
+  );
+
   /** Continuous scrolling reports the row at the top of the viewport. */
   const handleCurrentPage = useCallback((next: number) => {
     if (!Number.isFinite(next) || next === pageRef.current) return;
@@ -764,28 +817,10 @@ export default function PdfReader({ bookId = '' }: Props) {
     scrollResetRef.current = 'zoom';
   }, []);
 
-  const chooseFit = useCallback((next: PdfFit) => {
-    scrollResetRef.current = 'page';
-    setFitChoice(next);
-    void savePdfFit(next);
-  }, []);
-
   const rotatePage = useCallback(() => {
     setRotation((current) => (current + 90) % 360);
     scrollResetRef.current = 'rotate';
   }, []);
-
-  const commitJump = useCallback(
-    (raw: string) => {
-      const parsed = Number.parseInt(raw, 10);
-      if (!Number.isFinite(parsed)) {
-        setJumpValue(String(pageRef.current));
-        return;
-      }
-      goToPage(parsed);
-    },
-    [goToPage],
-  );
 
   const retry = useCallback(() => {
     setProblem(null);
@@ -798,6 +833,39 @@ export default function PdfReader({ bookId = '' }: Props) {
     if (!ready) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // The keyboard twin of the Contents button, matching the EPUB reader.
+      if (isContentsShortcut(event)) {
+        event.preventDefault();
+        setTocOpen((current) => !current);
+        return;
+      }
+      if (event.key === 'Escape' && tocOpen) {
+        event.preventDefault();
+        setTocOpen(false);
+        return;
+      }
+      if (tocOpen) return;
+
+      // The same ladder as the EPUB reader: Ctrl/⌘ +, − and 0 move the page
+      // zoom here, where the page is a bitmap, instead of the browser's own
+      // page zoom. Plain keys below still page and scroll as before.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault();
+          changeZoom(1);
+          return;
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          changeZoom(-1);
+          return;
+        }
+        if (event.key === '0') {
+          event.preventDefault();
+          resetZoom();
+          return;
+        }
+      }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
@@ -813,20 +881,33 @@ export default function PdfReader({ bookId = '' }: Props) {
 
       if (flow === 'continuous') {
         const stage = stageRef.current;
-        const scrollBy = (delta: 1 | -1) => {
+        const scrollBy = (
+          ratio: number,
+          delta: 1 | -1,
+          behavior: ScrollBehavior = 'auto',
+        ) => {
           if (!stage) return;
-          stage.scrollBy({ top: delta * stage.clientHeight * 0.85, behavior: 'smooth' });
+          const step = Math.max(MIN_SCROLL_STEP_PX, stage.clientHeight * ratio);
+          stage.scrollBy({ top: delta * step, behavior });
         };
         switch (event.key) {
           case 'ArrowUp':
-          case 'PageUp':
             event.preventDefault();
-            scrollBy(-1);
+            // A measured slice, not most of the viewport: holding the key adds
+            // one predictable step at a time instead of stacking smooth jumps.
+            scrollBy(ARROW_SCROLL_RATIO, -1);
             break;
           case 'ArrowDown':
+            event.preventDefault();
+            scrollBy(ARROW_SCROLL_RATIO, 1);
+            break;
+          case 'PageUp':
+            event.preventDefault();
+            scrollBy(PAGE_SCROLL_RATIO, -1, 'smooth');
+            break;
           case 'PageDown':
             event.preventDefault();
-            scrollBy(1);
+            scrollBy(PAGE_SCROLL_RATIO, 1, 'smooth');
             break;
           case 'ArrowLeft':
             event.preventDefault();
@@ -894,7 +975,7 @@ export default function PdfReader({ bookId = '' }: Props) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [ready, flow, direction, stepPage, goToPage]);
+  }, [ready, flow, direction, stepPage, goToPage, changeZoom, resetZoom, tocOpen]);
 
   // A finger drag both follows the page and turns it. The browser is told the
   // gesture axis belongs to the reader (CSS touch-action), so pointermove is
@@ -930,7 +1011,7 @@ export default function PdfReader({ bookId = '' }: Props) {
 
     const onPointerDown = (event: PointerEvent): void => {
       if (!isTouchPointer(event)) return;
-      if (isSwipeBlocker(event.target)) return;
+      if (isSwipeBlocker(event.target, window, '.pdf-tap')) return;
       if (slideRef.current) return;
       start = {
         x: event.clientX,
@@ -976,7 +1057,7 @@ export default function PdfReader({ bookId = '' }: Props) {
         snapBack();
         return;
       }
-      const forward = turn === 1;
+      const forward = turn === 'next';
       if ((forward && !canGoForward) || (!forward && !canGoBack)) {
         snapBack();
         return;
@@ -986,7 +1067,7 @@ export default function PdfReader({ bookId = '' }: Props) {
       const out = forward ? -1 : 1;
       const node = pageFrameRef.current;
       if (!node) {
-        stepPage(turn);
+        stepPage(turn === 'next' ? 1 : -1);
         return;
       }
 
@@ -999,7 +1080,7 @@ export default function PdfReader({ bookId = '' }: Props) {
       if (slideTimer !== null) window.clearTimeout(slideTimer);
       slideTimer = window.setTimeout(() => {
         slideTimer = null;
-        stepPage(turn);
+        stepPage(turn === 'next' ? 1 : -1);
         const incoming = pageFrameRef.current;
         if (!incoming) {
           slideRef.current = null;
@@ -1100,9 +1181,124 @@ export default function PdfReader({ bookId = '' }: Props) {
     document.querySelector<HTMLElement>('.appearance__trigger')?.click();
   };
 
+  const bar = (
+    <ReaderBar
+      variant="pdf"
+      title={chromeTitle}
+      subtitle={pageText}
+      ariaLabel={t('pdf.readerLabel', { title: chromeTitle })}
+      toc={{ expanded: tocOpen, disabled: !ready, onOpen: () => setTocOpen(true) }}
+      onSettings={openAppearance}
+      scale={
+        <ReadingScale
+          label={t('appearance.zoom')}
+          value={Math.round(ZOOM_STEPS[zoomIndex] * 100)}
+          min={Math.round(ZOOM_STEPS[0] * 100)}
+          max={Math.round(ZOOM_STEPS[ZOOM_STEPS.length - 1] * 100)}
+          step={1}
+          unit="%"
+          formatValue={(percent) =>
+            t('appearance.zoomPercent', { percent: Math.round(percent) })
+          }
+          presets={ZOOM_STEPS.map((step) => Math.round(step * 100))}
+          disabled={!ready}
+          decreaseLabel={t('pdf.zoomOut')}
+          increaseLabel={t('pdf.zoomIn')}
+          onDecrease={() => changeZoom(-1)}
+          onIncrease={() => changeZoom(1)}
+          onReset={resetZoom}
+          resetLabel={t('appearance.resetZoom')}
+          onChange={(percent) => {
+            // Snap to the shared ladder so every step matches EPUB zoom.
+            let nearest = ZOOM_STEPS[0];
+            for (const candidate of ZOOM_STEPS) {
+              if (Math.abs(candidate * 100 - percent) < Math.abs(nearest * 100 - percent)) {
+                nearest = candidate;
+              }
+            }
+            setZoomIndex(ZOOM_STEPS.indexOf(nearest));
+            scrollResetRef.current = 'zoom';
+          }}
+        />
+      }
+      classes={{
+        root: 'pdf-bar',
+        start: 'pdf-bar__head',
+        tool: 'pdf-btn',
+        back: 'pdf-bar__back',
+        contents: 'pdf-bar__contents',
+        contentsIcon: 'pdf-bar__contents-icon',
+        title: 'pdf-bar__title',
+        book: 'pdf-bar__book',
+        subtitle: 'pdf-bar__page',
+        controls: 'pdf-bar__group',
+        foot: 'pdf-bar__foot',
+        settings: 'pdf-bar__settings',
+      }}
+      actions={
+        <div className="pdf-bar__group" role="group" aria-label={t('pdf.view')}>
+          <button
+            type="button"
+            className="pdf-btn"
+            onClick={rotatePage}
+            disabled={!ready}
+            aria-label={t('pdf.rotate')}
+            title={t('pdf.rotateTitle', { degrees: rotation })}
+          >
+            <RotateIcon />
+          </button>
+          <button
+            type="button"
+            className="pdf-btn"
+            onClick={() => setDimOverride(!dim)}
+            aria-pressed={dim}
+            aria-label={t('pdf.dimPage')}
+            title={dim ? t('pdf.dimmingOn') : t('pdf.dimmingOff')}
+          >
+            <MoonIcon />
+          </button>
+          {objectUrl ? (
+            <a
+              className="pdf-btn"
+              href={objectUrl}
+              download={downloadName}
+              aria-label={t('pdf.downloadOriginalAria')}
+              title={t('pdf.downloadOriginal')}
+            >
+              <DownloadIcon />
+            </a>
+          ) : null}
+        </div>
+      }
+      footExtra={<p className="pdf-notice">{t('pdf.fixedLayoutNotice')}</p>}
+      pageNav={
+        <ReaderPageNav
+          current={ready ? displayStart : null}
+          total={numPages > 0 ? numPages : null}
+          percent={progress}
+          canPrev={canGoBack}
+          canNext={canGoForward}
+          disabled={!ready}
+          inputId="pdf-page-input"
+          onPrev={() => stepPage(-1)}
+          onNext={() => stepPage(1)}
+          onJump={goToPage}
+          classes={{
+            button: 'pdf-btn pdf-btn--nav',
+            form: 'pdf-jump',
+            input: 'pdf-jump__input',
+            total: 'pdf-jump__total',
+            percent: 'pdf-bar__percent',
+          }}
+        />
+      }
+    />
+  );
+
   return (
-    <section
-      className="pdf-reader"
+    <ReaderProvider handle={handle}>
+      <section
+        className="pdf-reader"
       data-dim={dim ? 'true' : 'false'}
       data-fit={fixed ? effectiveFit : 'continuous'}
       data-flow={flow}
@@ -1111,206 +1307,7 @@ export default function PdfReader({ bookId = '' }: Props) {
       style={{ '--rr-progress': progress } as CSSProperties}
       aria-label={t('pdf.readerLabel', { title: chromeTitle })}
     >
-      <header className="pdf-bar">
-        <div className="pdf-bar__head">
-          <a className="pdf-btn pdf-bar__back" href="/" aria-label={t('pdf.backToLibrary')}>
-            <span aria-hidden="true">‹</span>
-          </a>
-
-          <div className="pdf-bar__title">
-            <span className="pdf-bar__book" title={chromeTitle}>
-              {chromeTitle}
-            </span>
-            <span className="pdf-bar__page">
-              {ready
-                ? pageText
-                : phase === 'error'
-                  ? t('pdf.couldNotOpen')
-                  : t('pdf.openingShort')}
-            </span>
-          </div>
-
-          <div className="pdf-bar__group" role="group" aria-label={t('pdf.view')}>
-            <button
-              type="button"
-              className="pdf-btn"
-              onClick={() => changeZoom(-1)}
-              disabled={!ready || zoomIndex === 0}
-              aria-label={t('pdf.zoomOut')}
-              title={t('pdf.zoomOut')}
-            >
-              <MinusIcon />
-            </button>
-            <button
-              type="button"
-              className="pdf-btn pdf-btn--pct"
-              onClick={resetZoom}
-              disabled={!ready}
-              aria-label={t('pdf.zoomPercentAria', {
-                percent: Math.round(ZOOM_STEPS[zoomIndex] * 100),
-              })}
-              title={t('pdf.resetZoom')}
-            >
-              {Math.round(ZOOM_STEPS[zoomIndex] * 100)}%
-            </button>
-            <button
-              type="button"
-              className="pdf-btn"
-              onClick={() => changeZoom(1)}
-              disabled={!ready || zoomIndex === ZOOM_STEPS.length - 1}
-              aria-label={t('pdf.zoomIn')}
-              title={t('pdf.zoomIn')}
-            >
-              <PlusIcon />
-            </button>
-            <button
-              type="button"
-              className="pdf-btn"
-              onClick={rotatePage}
-              disabled={!ready}
-              aria-label={t('pdf.rotate')}
-              title={t('pdf.rotateTitle', { degrees: rotation })}
-            >
-              <RotateIcon />
-            </button>
-            <button
-              type="button"
-              className="pdf-btn"
-              onClick={() => setDimOverride(!dim)}
-              aria-pressed={dim}
-              aria-label={t('pdf.dimPage')}
-              title={dim ? t('pdf.dimmingOn') : t('pdf.dimmingOff')}
-            >
-              <MoonIcon />
-            </button>
-            {objectUrl ? (
-              <a
-                className="pdf-btn"
-                href={objectUrl}
-                download={downloadName}
-                aria-label={t('pdf.downloadOriginalAria')}
-                title={t('pdf.downloadOriginal')}
-              >
-                <DownloadIcon />
-              </a>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            className="pdf-btn pdf-bar__settings"
-            data-appearance-handoff
-            onClick={openAppearance}
-            aria-label={t('pdf.readingSettings')}
-            aria-haspopup="dialog"
-            title={t('pdf.settingsTitle')}
-          >
-            <span aria-hidden="true">Aa</span>
-          </button>
-        </div>
-
-        {fixed && direction === 'horizontal' ? (
-          <div className="pdf-bar__fit" role="group" aria-label={t('pdf.pageFit')}>
-            <span className="pdf-bar__fit-label" aria-hidden="true">
-              {t('pdf.fit')}
-            </span>
-            {PDF_FIT_MODES.map((mode) => {
-              const label =
-                mode === 'page'
-                  ? t('pdf.fitPage')
-                  : mode === 'width'
-                    ? t('pdf.fitWidth')
-                    : t('pdf.fitFill');
-              const hint =
-                mode === 'page'
-                  ? t('pdf.fitPageHint')
-                  : mode === 'width'
-                    ? t('pdf.fitWidthHint')
-                    : t('pdf.fitFillHint');
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  className="pdf-btn pdf-btn--fit"
-                  onClick={() => chooseFit(mode)}
-                  disabled={!ready}
-                  aria-pressed={effectiveFit === mode}
-                  aria-label={hint}
-                  title={hint}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        ) : fixed ? (
-          <p className="pdf-bar__fit-note">{t('pdf.verticalFitNote')}</p>
-        ) : (
-          <p className="pdf-bar__fit-note">{t('pdf.continuousScrollNote')}</p>
-        )}
-
-        <div className="pdf-bar__foot">
-          <div className="pdf-bar__group" role="group" aria-label={t('pdf.pageNavigation')}>
-            <button
-              type="button"
-              className="pdf-btn pdf-btn--nav"
-              onClick={() => stepPage(-1)}
-              disabled={!canGoBack}
-              aria-label={t('pdf.previousPage')}
-              title={t('pdf.previousPageKey')}
-            >
-              ‹
-            </button>
-
-            <form
-              className="pdf-jump"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                commitJump(jumpValue);
-              }}
-            >
-              <label className="visually-hidden" htmlFor="pdf-page-input">
-                {t('pdf.goToPage')}
-              </label>
-              <input
-                id="pdf-page-input"
-                className="pdf-jump__input"
-                value={jumpValue}
-                onChange={(event) => setJumpValue(event.target.value)}
-                onFocus={(event) => event.currentTarget.select()}
-                onBlur={() => commitJump(jumpValue)}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={!ready}
-                aria-label={
-                  numPages > 0
-                    ? t('pdf.pageNumberRange', { total: numPages })
-                    : t('pdf.pageNumber')
-                }
-              />
-              <span className="pdf-jump__total">
-                {numPages > 0 ? t('pdf.of', { total: numPages }) : t('pdf.ofEmpty')}
-              </span>
-            </form>
-
-            <button
-              type="button"
-              className="pdf-btn pdf-btn--nav"
-              onClick={() => stepPage(1)}
-              disabled={!canGoForward}
-              aria-label={t('pdf.nextPage')}
-              title={t('pdf.nextPageKey')}
-            >
-              ›
-            </button>
-          </div>
-
-          <p className="pdf-notice">{t('pdf.fixedLayoutNotice')}</p>
-        </div>
-      </header>
+      {bar}
 
       {problem ? (
         <PdfProblemCard
@@ -1386,9 +1383,27 @@ export default function PdfReader({ bookId = '' }: Props) {
         </div>
       )}
 
-      <p className="visually-hidden" aria-live="polite">
-        {ready ? pageText : ''}
-      </p>
-    </section>
+      <ReaderTocDrawer
+        open={tocOpen}
+        bookTitle={chromeTitle}
+        entries={tocEntries}
+        activeId={activeTocId}
+        onClose={() => setTocOpen(false)}
+        onSelect={goToEntry}
+      />
+
+      <ReaderLiveRegion
+        announcement={
+          ready
+            ? {
+                title: chromeTitle,
+                page: displayStart,
+                percent: Math.round(progress * 100),
+              }
+            : null
+        }
+        />
+      </section>
+    </ReaderProvider>
   );
 }
