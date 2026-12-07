@@ -88,7 +88,7 @@ export function removeAnnotation(id: string): void {
   window.dispatchEvent(new CustomEvent(UNANNOTATE_EVENT, { detail: { id } }));
 }
 
-/** PDFs have no ReaderHandle; Phase 7 owns this event. Fire-and-forget. */
+/** Fallback event for a PDF surface without a published handle. Fire-and-forget. */
 export function goToPdfPage(page: number): void {
   if (typeof window === 'undefined') return;
   if (!Number.isFinite(page)) return;
