@@ -4,8 +4,8 @@
  * Installed only when the page URL carries `?e2e=1`, and never otherwise.
  * Exactly two names are published:
  *
- *   window.__rrReader  → the frozen `ReaderHandle` (null until a rendition is
- *                        live; EPUB only, PDFs intentionally have no handle)
+ *   window.__rrReader  → the frozen `ReaderHandle` (null until a reader is
+ *                        live; EPUB and PDF both publish one)
  *   window.__rrIngest  → `ingestFile`, so Playwright can feed malformed bytes
  *                        without driving the file picker 200 times
  *
