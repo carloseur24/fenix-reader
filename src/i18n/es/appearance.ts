@@ -9,6 +9,10 @@ export const appearance = {
 
   'appearance.closeAria': 'Cerrar los ajustes de apariencia',
 
+  'appearance.tabLayout': 'Diseño',
+
+  'appearance.tabType': 'Texto',
+
   'appearance.loading': 'Leyendo tus ajustes…',
 
   'appearance.pdfNotice':
@@ -16,7 +20,27 @@ export const appearance = {
 
   'appearance.typeface': 'Tipografía',
 
+  'appearance.typography': 'Texto y espaciado',
+
   'appearance.textSize': 'Tamaño del texto',
+
+  'appearance.smallerText': 'Texto más pequeño',
+
+  'appearance.largerText': 'Texto más grande',
+
+  'appearance.zoom': 'Zoom',
+
+  'appearance.zoomPercent': '{percent} %',
+
+  'appearance.zoomOut': 'Alejar',
+
+  'appearance.zoomIn': 'Acercar',
+
+  'appearance.resetZoom': 'Restablecer el zoom al 100 %',
+
+  'appearance.resetZoomAria': 'Zoom {percent} por ciento. Actívalo para volver al 100 por ciento.',
+
+  'appearance.zoomHint': 'Ctrl/⌘ + y − cambian el tamaño del texto, no la página del navegador.',
 
   'appearance.lineHeight': 'Altura de línea',
 
