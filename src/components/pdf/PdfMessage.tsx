@@ -10,6 +10,7 @@
  */
 import { useT } from '../../i18n';
 import type { PdfProblem } from '../../lib/pdf/errors';
+import ReaderNotice, { type ReaderNoticeAction } from '../reader/ReaderNotice';
 
 interface ProblemProps {
   problem: PdfProblem;
@@ -20,38 +21,45 @@ interface ProblemProps {
 
 export function PdfProblemCard({ problem, onRetry, downloadUrl, downloadName }: ProblemProps) {
   const { t } = useT();
+  const actions: ReaderNoticeAction[] = [];
+
+  if (problem.retry) {
+    actions.push({
+      id: 'retry',
+      label: problem.reload ? t('pdf.reloadReader') : t('common.tryAgain'),
+      solid: true,
+      onClick: problem.reload ? () => window.location.reload() : onRetry,
+    });
+  }
+  actions.push({ id: 'library', label: t('pdf.backToLibrary'), href: '/' });
+  if (downloadUrl) {
+    actions.push({
+      id: 'download',
+      label: t('pdf.downloadOriginal'),
+      href: downloadUrl,
+      download: downloadName,
+    });
+  }
+
   return (
-    <section className="pdf-problem" role="alert">
-      <p className="smallcaps">PDF</p>
-      <h2 className="pdf-problem__title">{t(problem.title)}</h2>
-      <p className="pdf-problem__body">{t(problem.body, problem.vars)}</p>
-      <div className="pdf-problem__actions">
-        {problem.retry ? (
-          <button
-            type="button"
-            className="pdf-action pdf-action--solid"
-            onClick={
-              problem.reload
-                ? () => window.location.reload()
-                : onRetry
-            }
-          >
-            {problem.reload ? t('pdf.reloadReader') : t('common.tryAgain')}
-          </button>
-        ) : null}
-        <a className="pdf-action" href="/">
-          {t('pdf.backToLibrary')}
-        </a>
-        {downloadUrl ? (
-          <a className="pdf-action" href={downloadUrl} download={downloadName}>
-            {t('pdf.downloadOriginal')}
-          </a>
-        ) : null}
-      </div>
-      {import.meta.env.DEV && problem.detail ? (
-        <p className="pdf-problem__detail">{problem.detail}</p>
-      ) : null}
-    </section>
+    <ReaderNotice
+      role="alert"
+      kicker="PDF"
+      title={t(problem.title)}
+      body={t(problem.body, problem.vars)}
+      actions={actions}
+      detail={problem.detail}
+      classes={{
+        root: 'pdf-problem',
+        kicker: 'smallcaps',
+        title: 'pdf-problem__title',
+        body: 'pdf-problem__body',
+        actions: 'pdf-problem__actions',
+        action: 'pdf-action',
+        actionSolid: 'pdf-action--solid',
+        detail: 'pdf-problem__detail',
+      }}
+    />
   );
 }
 

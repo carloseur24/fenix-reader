@@ -21,11 +21,14 @@ import type { Appearance, ReaderHandle, ThemeId } from '../contracts';
 import { useOptionalReaderHandle } from './reader-handle';
 import { appearancesEqual, withAppearancePatch } from './resolve';
 import {
+  GLOBAL_APPEARANCE_KEY,
+  appearanceKey,
   clearBookAppearance,
   readCachedAppearance,
   resolveAppearance,
   saveBookAppearance,
   saveGlobalAppearance,
+  subscribeAppearance,
   type AppearanceSource,
 } from './settings';
 import { applyTheme, readTheme } from './theme';
@@ -99,6 +102,38 @@ export function useAppearance(bookId: string): AppearanceController {
     return () => {
       cancelled = true;
     };
+  }, [bookId]);
+
+  // A second controller can write the same row (the top-bar text-size slider).
+  // Reconcile its write here so the panel and the reader never disagree.
+  useEffect(() => {
+    const key = appearanceKey(bookId);
+    return subscribeAppearance((change) => {
+      if (change.key === key && change.appearance) {
+        const next: ResolvedState = {
+          appearance: change.appearance,
+          source: bookId ? 'book' : 'global',
+        };
+        resolvedRef.current = next;
+        setResolved(next);
+        return;
+      }
+      if (change.appearance === null) {
+        if (change.key !== key) return;
+        void resolveAppearance(bookId).then((next) => {
+          if (!aliveRef.current) return;
+          resolvedRef.current = next;
+          setResolved(next);
+        });
+        return;
+      }
+      // A global write only reaches a book that has no override of its own.
+      if (change.key === GLOBAL_APPEARANCE_KEY && resolvedRef.current?.source !== 'book') {
+        const next: ResolvedState = { appearance: change.appearance, source: 'global' };
+        resolvedRef.current = next;
+        setResolved(next);
+      }
+    });
   }, [bookId]);
 
   // Apply typography through the reader boundary. Re-runs when the engine

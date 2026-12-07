@@ -26,11 +26,49 @@ export const reader = {
 
   'reader.contents': 'Índice',
 
+  'reader.contentsHint': 'Abrir el índice (Ctrl+Mayús+C)',
+
   'reader.closeContents': 'Cerrar el índice',
 
   'reader.close': 'Cerrar',
 
   'reader.chapters': 'Capítulos',
+
+  'reader.goToPage': 'Ir a la página',
+
+  'reader.pageNumber': 'Número de página',
+
+  'reader.pageNumberRange': 'Número de página, del 1 al {total}',
+
+  'reader.help': 'Consejos y atajos',
+
+  'reader.helpShort': 'Ayuda',
+
+  'reader.helpTitle': 'Consejos y atajos',
+
+  'reader.helpIntro': 'Todo lo que puedes hacer desde aquí, con teclado y sin él.',
+
+  'reader.helpKeys': 'Atajos de teclado',
+
+  'reader.helpTipsTitle': 'Consejos de lectura',
+
+  'reader.helpContentsKey': 'Abrir o cerrar el índice',
+
+  'reader.helpCloseKey': 'Cerrar el índice o este panel',
+
+  'reader.helpPageTurnKey': 'Pasar de página',
+
+  'reader.helpRailKey': 'Mostrar u ocultar el panel de estudio',
+
+  'reader.helpJumpKey': 'Ir a una página',
+
+  'reader.helpJumpValue': 'Escribe un número y pulsa Intro',
+
+  'reader.helpSwipeTip': 'En una pantalla táctil, desliza la página para pasarla.',
+
+  'reader.helpEdgeTip': 'Toca el borde derecho o izquierdo de la página para avanzar o retroceder.',
+
+  'reader.helpKeepTip': 'Tu posición se guarda automáticamente en este dispositivo.',
 
   'reader.tocEmpty':
     'Este libro no tiene índice. Usa las flechas de página o las teclas de flecha para avanzar.',

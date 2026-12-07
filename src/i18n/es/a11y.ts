@@ -63,4 +63,8 @@ export const a11y = {
   'a11y.expandStudyRail': 'Expandir el panel de estudio',
 
   'a11y.expandStudyRailHint': 'Haz clic o pulsa Intro para expandir el panel de estudio',
+
+  'a11y.hideStudyRail': 'Ocultar el panel de estudio',
+
+  'a11y.hideStudyRailHint': 'Oculta el panel de estudio para dar más ancho al libro (Alt+B)',
 } as const;

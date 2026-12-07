@@ -1,0 +1,240 @@
+/* Shared reading-scale control ------------------------------------------- */
+
+.rr-scale {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Collapsed: the value is the control, with a caret that invites a press. */
+.rr-scale__trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 2px 6px;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rr-scale__trigger:hover:not(:disabled),
+.rr-scale__trigger[aria-expanded='true'] {
+  border-color: var(--rule);
+  background: var(--paper);
+}
+
+.rr-scale__trigger:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.rr-scale__trigger:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.rr-scale__caret {
+  color: var(--ink-soft);
+  font-size: 8px;
+  line-height: 1;
+}
+
+/* Expanded: a small popover, shadcn-style, anchored under the value. */
+.rr-scale__popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 80;
+  display: grid;
+  gap: 8px;
+  width: 248px;
+  padding: 10px;
+  transform: translateX(-50%);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 10px 30px rgb(7 24 54 / 14%);
+}
+
+.rr-scale__slider-row,
+.rr-scale__value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rr-scale__range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.rr-scale__range:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.rr-scale__step {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rr-scale__step:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.rr-scale__step:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.rr-scale__number {
+  width: 64px;
+  min-height: 30px;
+  padding: 0 6px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.rr-scale__unit {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.rr-scale__menu-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.rr-scale__menu-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.rr-scale__menu-trigger:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.rr-scale__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 1;
+  display: grid;
+  min-width: 96px;
+  max-height: 220px;
+  padding: 4px;
+  overflow-y: auto;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgb(7 24 54 / 14%);
+}
+
+.rr-scale__menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rr-scale__menu-item:hover,
+.rr-scale__menu-item[aria-checked='true'] {
+  background: var(--paper-sunk);
+}
+
+.rr-scale__check {
+  color: var(--accent-text);
+}
+
+.rr-scale__reset {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.rr-scale__reset:hover {
+  border-color: var(--rule);
+  color: var(--ink);
+}
+
+/* On a phone the trigger sits near the right edge, so anchor the popover to
+   that edge instead of centering a 248 px panel off-screen. */
+@media (max-width: 640px) {
+  .rr-scale__popover {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+}

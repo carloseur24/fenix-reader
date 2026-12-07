@@ -12,12 +12,22 @@
   min-width: 0;
 }
 
+/* Label + control. Stacked by default (the phone settings sheet), one row in
+   the roomier appearance panel. */
+.rr-nav__row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
 .rr-nav__label {
+  margin: 0;
   color: var(--ink-soft);
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
   text-transform: uppercase;
 }
 
@@ -32,15 +42,15 @@
 .rr-nav__option {
   appearance: none;
   flex: 1 1 0;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 var(--space-3);
   border: 0;
   background: transparent;
   color: var(--ink-soft);
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -69,15 +79,74 @@
   color: var(--ink-soft);
 }
 
+.rr-nav__option:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: -2px;
+}
+
 .rr-nav__note {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--text-2xs);
+  line-height: 1.45;
 }
 
-/* In the appearance panel the group already supplies its own spacing. */
-.appearance__group--layout .rr-nav {
+/* Compact: the label sits beside the control, so the three layout settings
+   read as three short rows instead of three tall blocks. */
+.rr-nav--compact {
   padding: 0;
   gap: var(--space-3);
+}
+
+.rr-nav--compact .rr-nav__field {
+  gap: var(--space-1);
+}
+
+.rr-nav--compact .rr-nav__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rr-nav--compact .rr-nav__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rr-nav--compact .rr-nav__seg {
+  flex: 0 0 min(210px, 58%);
+}
+
+.rr-nav--compact .rr-nav__option {
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+}
+
+/* In the appearance panel the section already supplies its own spacing. */
+.appearance__section .rr-nav {
+  padding: 0;
+}
+
+@media (max-width: 479px) {
+  /* A phone column is too narrow for label-beside-control: the longest label
+     wraps. Give the control the full width again, still below its label. */
+  .rr-nav--compact .rr-nav__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .rr-nav--compact .rr-nav__seg {
+    flex: none;
+    width: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .rr-nav--compact .rr-nav__option {
+    min-height: 44px;
+  }
 }

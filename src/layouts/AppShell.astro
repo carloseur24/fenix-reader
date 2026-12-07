@@ -163,6 +163,16 @@ const documentTitle = t(titleKey);
     <a class="skip-link" href="#main" data-i18n="a11y.skipToContent">Skip to content</a>
 
     <div class:list={['app', rail && 'app--with-rail', reader && 'app--reader']}>
+      {
+        reader && (
+          <div
+            class="reader-topbar"
+            id="reader-top-bar-slot"
+            data-reader-topbar
+          />
+        )
+      }
+
       <main class="pane" id="main">
         <header class="pane__head">
           {
@@ -470,7 +480,12 @@ const documentTitle = t(titleKey);
     </script>
 
     <script>
-      import { RAIL_COLLAPSED_STORAGE_KEY, RAIL_WIDTH_STORAGE_KEY } from '../lib/contracts';
+      import { RAIL_WIDTH_STORAGE_KEY } from '../lib/contracts';
+      import {
+        RAIL_COLLAPSED_EVENT,
+        RAIL_DESKTOP_QUERY,
+        setRailCollapsed,
+      } from '../lib/rail-collapse';
       import { t } from '../i18n';
 
       // Desktop rail seam. Pointer, keyboard and double-click share one
@@ -483,7 +498,7 @@ const documentTitle = t(titleKey);
 
       if (rail instanceof HTMLElement && resizer instanceof HTMLElement) {
         const root = document.documentElement;
-        const wide = window.matchMedia('(min-width: 1024px)');
+        const wide = window.matchMedia(RAIL_DESKTOP_QUERY);
         const DEFAULT_REM = 40;
         const MIN_REM = 30;
         const MAX_REM = 40;
@@ -522,17 +537,17 @@ const documentTitle = t(titleKey);
           resizer.setAttribute('title', t(keys.title));
         };
 
-        const setCollapsed = (next: boolean) => {
-          root.classList.toggle('rail-collapsed', next);
-          try {
-            if (next) localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, '1');
-            else localStorage.removeItem(RAIL_COLLAPSED_STORAGE_KEY);
-          } catch {
-            // Private mode: the state still holds for this session.
-          }
+        // Collapsing is shared with the rail's header button and its keyboard
+        // shortcut, so the module owns the class, the stored flag and the
+        // event. This script only repaints the seam and hands focus to it when
+        // the control that collapsed the rail disappears from view.
+        root.addEventListener(RAIL_COLLAPSED_EVENT, () => {
           paint();
           paintLabels();
-        };
+          if (collapsed() && rail.contains(document.activeElement)) resizer.focus();
+        });
+
+        const setCollapsed = (next: boolean) => setRailCollapsed(next);
 
         const apply = (next: number) => {
           const { min, max } = bounds();
@@ -620,6 +635,39 @@ const documentTitle = t(titleKey);
         resizer.addEventListener('dblclick', () => {
           if (wide.matches && !collapsed()) setCollapsed(true);
         });
+
+        // The rail header's hide button, from the keyboard. Capture phase on
+        // `window` so no in-page handler can consume the chord first; the
+        // browser still owns its own accelerators (Chrome's Ctrl+Shift+B, the
+        // bookmark side panel some builds bind to Ctrl+B), and no web API can
+        // override those — `Alt+B` is the combo that reaches the page.
+        // The reader's EPUB iframe is a separate document, so a press while
+        // reading inside the book does not reach this listener.
+        window.addEventListener(
+          'keydown',
+          (event) => {
+            if (!wide.matches) return;
+            if (event.key.toLowerCase() !== 'b') return;
+
+            const plainMod = (event.ctrlKey || event.metaKey) && !event.altKey;
+            const altMod = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+            if (!plainMod && !altMod) return;
+
+            const target = event.target;
+            if (
+              target instanceof HTMLElement &&
+              (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+            ) {
+              return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.repeat) return;
+            setCollapsed(!collapsed());
+          },
+          { capture: true },
+        );
 
         window.addEventListener('resize', paint, { passive: true });
         paint();

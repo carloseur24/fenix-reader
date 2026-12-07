@@ -4,8 +4,11 @@
  * Rules that later phases depend on:
  *  - one tab per view, icon + visible label;
  *  - a roving tabindex: only the selected tab is in the page tab order;
- *  - Left/Right wrap, Home/End jump to the ends;
+ *  - Home/End jump to the ends; on phones Left/Right also wrap;
  *  - selection and focus move together, and the focus ring is always visible.
+ *
+ * On desktop the Left/Right arrows are deliberately left to the reader: a tab
+ * can hold focus while the user is reading, and the page turn must still work.
  *
  * Counts are intentionally absent until a phase has an honest number to show;
  * nothing here animates.
@@ -94,12 +97,19 @@ export default function StudyNav({ view, onChange }: Props) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // Desktop keeps a tab focusable beside the open book. There the arrows
+    // belong to the reader, so a focused tab must not swallow a page turn.
+    // The mobile sheet has no reader behind it, so it keeps the full tablist.
+    const desktop =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 1024px)').matches;
     const index = RAIL_VIEWS.indexOf(view);
     let next: RailView | null = null;
 
-    if (event.key === 'ArrowRight') {
+    if (!desktop && event.key === 'ArrowRight') {
       next = RAIL_VIEWS[(index + 1) % RAIL_VIEWS.length];
-    } else if (event.key === 'ArrowLeft') {
+    } else if (!desktop && event.key === 'ArrowLeft') {
       next = RAIL_VIEWS[(index - 1 + RAIL_VIEWS.length) % RAIL_VIEWS.length];
     } else if (event.key === 'Home') {
       next = RAIL_VIEWS[0];

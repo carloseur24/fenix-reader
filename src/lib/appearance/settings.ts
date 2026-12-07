@@ -28,6 +28,34 @@ export interface ResolvedAppearance {
   source: AppearanceSource;
 }
 
+/** Every write, so a second controller (the top-bar scale) stays in step. */
+export interface AppearanceChange {
+  key: string;
+  /** Null when a per-book override was removed. */
+  appearance: Appearance | null;
+}
+
+const appearanceListeners = new Set<(change: AppearanceChange) => void>();
+
+export function subscribeAppearance(
+  listener: (change: AppearanceChange) => void,
+): () => void {
+  appearanceListeners.add(listener);
+  return () => {
+    appearanceListeners.delete(listener);
+  };
+}
+
+function emitAppearance(change: AppearanceChange): void {
+  for (const listener of Array.from(appearanceListeners)) {
+    try {
+      listener(change);
+    } catch {
+      // A broken subscriber must not stop the write or the other listeners.
+    }
+  }
+}
+
 /** `appearance:<id>` for a book, or the global key when no book is open. */
 export function appearanceKey(bookId?: string | null): string {
   return bookId ? `${GLOBAL_APPEARANCE_KEY}:${bookId}` : GLOBAL_APPEARANCE_KEY;
@@ -146,6 +174,7 @@ async function writeAppearance(key: string, appearance: Appearance): Promise<voi
   };
   await put('settings', row);
   writeCache(key, normalized);
+  emitAppearance({ key, appearance: normalized });
 }
 
 /** Write the global default. Throws if IndexedDB refuses the write. */
@@ -166,5 +195,8 @@ export function saveBookAppearance(bookId: string, appearance: Appearance): Prom
 export function clearBookAppearance(bookId: string): Promise<void> {
   if (!bookId) return Promise.resolve();
   const key = appearanceKey(bookId);
-  return del('settings', key).then(() => clearCache(key));
+  return del('settings', key).then(() => {
+    clearCache(key);
+    emitAppearance({ key, appearance: null });
+  });
 }

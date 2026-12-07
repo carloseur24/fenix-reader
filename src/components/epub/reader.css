@@ -363,150 +363,6 @@
   color: var(--paper);
 }
 
-/* Contents drawer --------------------------------------------------------- */
-
-.rr-toc {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-}
-
-.rr-toc__scrim {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: 0;
-  background: rgba(4, 11, 26, 0.36);
-  cursor: pointer;
-}
-
-.rr-toc__panel {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: min(340px, 86%);
-  height: 100%;
-  border-right: var(--hairline) solid var(--rule);
-  background: var(--paper);
-  box-shadow: 10px 0 32px rgba(4, 11, 26, 0.16);
-  animation: rr-toc-in var(--dur-slow) var(--ease-out);
-}
-
-@keyframes rr-toc-in {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.rr-toc__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border-bottom: var(--hairline) solid var(--rule);
-}
-
-.rr-toc__heading {
-  min-width: 0;
-}
-
-.rr-toc__kicker {
-  color: var(--accent-text);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.12em;
-  text-transform: lowercase;
-}
-
-.rr-toc__title {
-  overflow: hidden;
-  margin-top: 2px;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rr-toc__close {
-  appearance: none;
-  flex: none;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 4px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.rr-toc__close:hover {
-  color: var(--ink);
-}
-
-.rr-toc__nav {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-2) 0 var(--space-6);
-}
-
-.rr-toc__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rr-toc__item {
-  appearance: none;
-  display: block;
-  width: 100%;
-  padding: 9px var(--space-4);
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-}
-
-.rr-toc__item:hover {
-  background: var(--paper-sunk);
-}
-
-.rr-toc__item[aria-current='location'] {
-  background: var(--paper-sunk);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
-.rr-toc__empty {
-  padding: var(--space-5) var(--space-4);
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 /* Empty / missing / broken states ---------------------------------------- */
 
 .rr-reader-state {
@@ -638,10 +494,6 @@ html[data-theme='night'] .rr-hl {
     min-width: 26px;
     font-size: 18px;
   }
-
-  .rr-toc__panel {
-    width: min(320px, 92%);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -649,10 +501,6 @@ html[data-theme='night'] .rr-hl {
   .rr-reader-state__spinner {
     animation: none;
     border-top-color: var(--accent);
-  }
-
-  .rr-toc__panel {
-    animation: none;
   }
 }
 
@@ -682,15 +530,17 @@ html[data-theme='night'] .rr-hl {
     isolation: auto;
   }
 
+  /* The dock moved into the rail, so nothing floats over the book and the
+     page can use the full stage height. */
   .app--reader .rr-epub__viewport {
-    padding-bottom: 72px;
+    padding-bottom: 0;
   }
 
   /* The viewer is absolutely positioned, so it needs the reservation too:
      padding on the stage would not move an `inset: 0` child. */
   .app--reader .rr-epub__viewer {
     top: var(--rr-read-top-gap);
-    bottom: 72px;
+    bottom: 0;
   }
 
   /*
@@ -828,6 +678,145 @@ html[data-theme='night'] .rr-hl {
     .reader-settings-open .app--reader .rr-epub__bar {
       transition: none;
     }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Full-width top bar
+   --------------------------------------------------------------------------
+   `#reader-top-bar-slot` belongs to the shell and sits above both panes. The
+   same bar markup is used here and in the phone settings sheet, so these rules
+   only undo the dock/sheet positioning and add the page field.
+   -------------------------------------------------------------------------- */
+
+.reader-topbar .rr-epub__bar {
+  position: static;
+  inset: auto;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  backdrop-filter: none;
+}
+
+.reader-topbar .rr-epub__bar-start {
+  grid-column: 1;
+}
+
+.reader-topbar .reader-bar__center {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rr-epub__bar-start {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rr-epub__contents {
+  gap: 6px;
+}
+
+.rr-epub__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.rr-epub__tool-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Page field ------------------------------------------------------------- */
+
+.rr-epub__jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.rr-epub__jump-input {
+  width: 5.5ch;
+  height: 30px;
+  padding: 0 6px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.rr-epub__jump-input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rr-epub__jump-input:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.rr-epub__jump-total {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .reader-topbar .rr-epub__bar {
+    padding: 0 var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .rr-epub__tool-label {
+    display: none;
+  }
+
+  .rr-epub__title {
+    display: none;
+  }
+
+  .rr-epub__jump-input {
+    width: 4.5ch;
+    height: 28px;
+    font-size: 11px;
+  }
+
+  .rr-epub__jump-total {
+    font-size: 10px;
   }
 }
 

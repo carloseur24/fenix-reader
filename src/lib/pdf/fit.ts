@@ -43,19 +43,66 @@ export function defaultPdfFit(viewportWidth?: number): PdfFit {
   return width < PDF_FIT_BREAKPOINT ? 'width' : 'page';
 }
 
-/** The stored choice, or `null` when the reader has never picked one. */
-export async function loadPdfFit(): Promise<PdfFit | null> {
-  try {
-    const row = await get('settings', PDF_FIT_KEY);
-    return isPdfFit(row?.value) ? row.value : null;
-  } catch {
-    // Missing or unreadable storage: fall back to the viewport default.
-    return null;
+/**
+ * In-memory snapshot plus an emitter, so the PDF toolbar and the appearance
+ * panel can never disagree. `null` means "no explicit choice yet"; readers
+ * apply `defaultPdfFit()` in that case.
+ */
+let current: PdfFit | null = null;
+/** Guards a slow load from overwriting a newer save in the same session. */
+let revision = 0;
+const listeners = new Set<(fit: PdfFit | null) => void>();
+
+function emit(next: PdfFit | null): void {
+  for (const listener of Array.from(listeners)) {
+    try {
+      listener(next);
+    } catch {
+      // A broken subscriber must not stop the others or the write.
+    }
   }
 }
 
-/** Persist one mode. A failed write leaves the current session working. */
+/** Synchronous snapshot for first paint and for a reader's boot path. */
+export function getPdfFit(): PdfFit | null {
+  return current;
+}
+
+export function subscribePdfFit(listener: (fit: PdfFit | null) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The stored choice, or `null` when the reader has never picked one. */
+export async function loadPdfFit(): Promise<PdfFit | null> {
+  const startedAt = revision;
+  try {
+    const row = await get('settings', PDF_FIT_KEY);
+    if (revision !== startedAt) return current;
+    const saved = isPdfFit(row?.value) ? row.value : null;
+    if (saved !== current) {
+      current = saved;
+      emit(saved);
+    }
+  } catch {
+    // Missing or unreadable storage: fall back to the viewport default.
+  }
+  return current;
+}
+
+/**
+ * Persist one mode. The snapshot updates before the write so the toolbar and
+ * the appearance panel react in the same turn; a failed write leaves the
+ * current session working.
+ */
 export async function savePdfFit(fit: PdfFit): Promise<void> {
+  if (fit !== current) {
+    revision += 1;
+    current = fit;
+    emit(fit);
+  }
   try {
     await put('settings', {
       key: PDF_FIT_KEY,

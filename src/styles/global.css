@@ -1100,3 +1100,53 @@ html.is-resizing-rail iframe {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Reading route: full-width top bar
+   --------------------------------------------------------------------------
+   The EPUB reader portals its controls into `#reader-top-bar-slot`. The bar is
+   fixed above both panes, like a native document reader, and the shell below
+   reserves exactly its height so no page is ever painted underneath it.
+   -------------------------------------------------------------------------- */
+
+.reader-topbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .app--reader {
+    --reader-topbar-h: 48px;
+  }
+
+  /* Only reserve the strip when a reader actually portals controls into it.
+     PDF keeps its own in-stage bar, so it must lose no vertical space. */
+  .app--reader:has(.reader-topbar > *) {
+    padding-top: var(--reader-topbar-h);
+  }
+
+  .app--reader:has(.reader-topbar > *) .pane {
+    height: calc(100dvh - var(--reader-topbar-h));
+    max-height: calc(100dvh - var(--reader-topbar-h));
+  }
+
+  .app--reader:has(.reader-topbar > *) .rail {
+    top: var(--reader-topbar-h);
+    height: calc(100dvh - var(--reader-topbar-h));
+  }
+
+  .app--reader .reader-topbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 70;
+    display: block;
+    height: var(--reader-topbar-h);
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: var(--paper-sunk);
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  /* Formats without a portaled bar (PDF) keep their own in-stage chrome. */
+  .app--reader .reader-topbar:empty {
+    display: none;
+  }
+}
+

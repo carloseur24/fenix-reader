@@ -18,13 +18,16 @@
 
 .study-shell__head {
   flex: none;
-  display: grid;
-  gap: var(--study-space-1);
+  display: flex;
+  align-items: center;
+  gap: var(--study-space-2);
   padding: var(--study-space-4) var(--study-space-5) var(--study-space-3);
   border-bottom: var(--study-border);
 }
 
 .study-shell__title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--ink);
   font-family: var(--font-sans);
@@ -34,6 +37,48 @@
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The rail's own hide control. Hidden on the phone sheet, where the rail is a
+   fixed overlay closed by its head's ×, and shown only where the rail is a
+   column that can give its width back to the book. */
+.study-shell__hide {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .study-shell__hide {
+    appearance: none;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--study-space-6);
+    height: var(--study-space-6);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--ink-soft);
+    cursor: pointer;
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+
+  .study-shell__hide:hover {
+    background: var(--study-surface);
+    color: var(--ink);
+  }
+
+  .study-shell__hide:focus-visible {
+    outline: var(--focus-width) solid var(--accent-text);
+    outline-offset: calc(-1 * var(--focus-offset));
+  }
+
+  .study-shell__hide-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
 }
 
 /* The only scroll region in the rail. Header and nav are outside it. */

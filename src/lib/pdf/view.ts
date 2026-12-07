@@ -9,9 +9,18 @@
 /**
  * Multipliers on top of the fit scale. 1 (index 1) is the default, so
  * "100%" always means fit width/page, not 72 dpi.
+ *
+ * The percentages come from the shared reader zoom ladder so the PDF toolbar
+ * and the EPUB appearance panel offer the same steps.
  */
-export const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4] as const;
-export const DEFAULT_ZOOM_INDEX = 1;
+import {
+  DEFAULT_ZOOM_PERCENT,
+  ZOOM_STEPS as ZOOM_PERCENT_STEPS,
+  zoomStepIndex,
+} from '../reader/zoom';
+
+export const ZOOM_STEPS = ZOOM_PERCENT_STEPS.map((percent) => percent / 100) as readonly number[];
+export const DEFAULT_ZOOM_INDEX = zoomStepIndex(DEFAULT_ZOOM_PERCENT);
 
 /** Safari refuses canvases over 16,777,216 px; stay under it on every browser. */
 export const MAX_CANVAS_AREA = 16_777_216;

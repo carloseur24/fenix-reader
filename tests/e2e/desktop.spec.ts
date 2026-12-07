@@ -7,7 +7,6 @@
 import { expect, test } from '@playwright/test';
 import {
   BOOK,
-  bookFrame,
   goToSpinePage,
   importViaHook,
   openReader,
@@ -65,6 +64,27 @@ test('desktop keeps the two-pane reader, arrow affordances and ArrowRight paging
   await expect
     .poll(async () => (await visibleBookText(page)) !== beforeText, { timeout: 10_000 })
     .toBe(true);
+
+  // The rail header carries a visible hide control, and Alt+B is its twin
+  // (Ctrl/Cmd+B also works where the browser does not reserve it).
+  // Both write the same state the seam does, so the seam is the way back.
+  const hideRail = page.getByRole('button', { name: 'Hide study rail' });
+  await expect(hideRail).toBeVisible();
+  await hideRail.click();
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+  await expect(rail).toHaveCSS('visibility', 'hidden');
+  // Focus lands on the seam that reopens the rail, not inside a hidden pane.
+  await expect(page.locator('[data-rail-resizer]')).toBeFocused();
+
+  await page.keyboard.press('Alt+b');
+  await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
+  await expect.poll(async () => (await rail.boundingBox())?.width ?? 0).toBeCloseTo(640, 0);
+
+  // The capture-phase listener also takes Ctrl+B before any in-page handler.
+  await page.keyboard.press('Control+b');
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+  await page.keyboard.press('Control+b');
+  await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
 });
 
 test('the study rail drags between 30rem and 40rem and keeps the width', async ({ page }) => {
@@ -127,9 +147,40 @@ test('the study rail drags between 30rem and 40rem and keeps the width', async (
   await resizer.click();
   await expect.poll(railWidth).toBeCloseTo(560, 0);
   expect(await page.evaluate(() => localStorage.getItem('rr:rail-collapsed'))).toBeNull();
+
+  // Alt+B is the keyboard twin of the rail header's hide control and reaches
+  // the same state the seam writes.
+  await page.keyboard.press('Alt+b');
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+  await expect(rail).toHaveCSS('visibility', 'hidden');
+
+  await page.keyboard.press('Alt+b');
+  await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
+  await expect.poll(railWidth).toBeCloseTo(560, 0);
 });
 
-test('the appearance panel closes from the dock that opened it and from the book', async ({
+test('a collapsed rail stays collapsed when the reader is left and reopened', async ({ page }) => {
+  await page.goto('/read/resizable-rail');
+  await expect(page.locator('[data-rail]')).toBeVisible();
+
+  await page.keyboard.press('Alt+b');
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+
+  // Leaving the reader and coming back is a fresh document: the preference is
+  // the only thing that can carry the choice, and it must.
+  await page.goto('/');
+  await page.goto('/read/resizable-rail');
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+  await expect(page.locator('[data-rail]')).toHaveCSS('visibility', 'hidden');
+
+  // The seam is the way back, and reopening clears the remembered flag.
+  await page.locator('[data-rail-resizer]').click();
+  await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
+  await expect(page.locator('[data-rail]')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('rr:rail-collapsed'))).toBeNull();
+});
+
+test('the appearance dialog is modal and closes from Escape and the backdrop', async ({
   page,
 }) => {
   const imported = await importViaHook(page, BOOK);
@@ -141,16 +192,13 @@ test('the appearance panel closes from the dock that opened it and from the book
   await dock.click();
   await expect(panel).toBeVisible();
 
-  // Pressing the control that opened it must dismiss it. The press used to
-  // close the panel and the click immediately toggle it back open, so the
-  // dock could never close what it opened.
-  await dock.click();
+  // The dialog is centered over a backdrop, so it closes like the Preferences
+  // sheet: Escape returns focus, a press on the scrim dismisses it.
+  await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 
-  // A press on the book (inside its iframe) reaches past the panel's own
-  // document listener, so the panel has to close on that path too.
   await dock.click();
   await expect(panel).toBeVisible();
-  await bookFrame(page).locator('body').click({ position: { x: 40, y: 320 } });
+  await page.locator('.appearance__backdrop').click({ position: { x: 8, y: 8 } });
   await expect(panel).toHaveCount(0);
 });

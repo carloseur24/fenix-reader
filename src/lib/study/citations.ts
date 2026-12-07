@@ -143,9 +143,10 @@ export function citationTarget(
 }
 
 /**
- * Move the open reader. EPUB uses the frozen ReaderHandle when it is mounted;
- * PDF has no handle and uses Phase 7's `rr:go-to-page` event. Returns false
- * when the chip is inert (no reader for this book), so the UI can say so.
+ * Move the open reader. The frozen `ReaderHandle` is the normal path for both
+ * formats now; the PDF `rr:go-to-page` event remains as the fallback for a
+ * surface that mounted before the PDF handle did. Returns false when the chip
+ * is inert (no reader for this book), so the UI can say so.
  */
 export function jumpToCitation(
   bookId: string,
@@ -159,6 +160,10 @@ export function jumpToCitation(
   if (target.kind === 'pdf') {
     const page = target.page;
     if (page === undefined || !Number.isFinite(page)) return false;
+    if (handle) {
+      void handle.goTo({ page });
+      return true;
+    }
     goToPdfPage(page);
     return true;
   }

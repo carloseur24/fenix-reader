@@ -11,6 +11,7 @@
  * Do not put @font-face rules here. One stylesheet, one owner.
  */
 import { FONTS, type Appearance } from '../contracts';
+import { effectiveFontSize } from '../appearance/resolve';
 import type { EpubContents } from './epub-types';
 
 export const READER_FONTS_HREF = '/reader-fonts.css';
@@ -574,7 +575,11 @@ export function applyReaderPalette(contents: EpubContents, palette: ReaderPalett
  */
 export function appearanceCss(appearance: Appearance): string {
   const font = FONTS.find((candidate) => candidate.id === appearance.font) ?? FONTS[0];
-  const size = Math.min(40, Math.max(12, Number(appearance.size) || 19));
+  // Zoom is a multiplier on the base size: EPUB has no bitmap to scale, so the
+  // percentage reaches the page as a different font size. The cap keeps a
+  // 400 % page from turning into a few giant letters; the zoom ladder is shared
+  // with PDF, so the two readers show the same percentages.
+  const size = Math.min(120, Math.max(6, effectiveFontSize(appearance)));
   const lineHeight = Math.min(2.5, Math.max(1, Number(appearance.lineHeight) || 1.6));
   const align = appearance.justify ? 'justify' : 'left';
 
@@ -623,7 +628,7 @@ export async function waitForReaderFont(
   if (typeof document === 'undefined' || !document.fonts) return;
   const font = FONTS.find((candidate) => candidate.id === appearance.font) ?? FONTS[0];
   if (!font) return;
-  const size = Math.min(40, Math.max(12, Number(appearance.size) || 19));
+  const size = effectiveFontSize(appearance);
 
   try {
     const loading = document.fonts.load(`${size}px "${font.family}"`, 'Aa');
