@@ -98,36 +98,16 @@
   white-space: nowrap;
 }
 
+.pdf-bar__contents-icon {
+  width: 18px;
+  height: 18px;
+}
+
 .pdf-bar__group {
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
-}
-
-/* Fit is a reading decision, not a one-off tool: it gets its own row so the
-   three modes never crowd the zoom group on a 390 px sheet. */
-.pdf-bar__fit {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.pdf-bar__fit-label {
-  margin-right: var(--space-1);
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.pdf-btn--fit {
-  min-width: auto;
-  padding: 4px 8px;
-  text-transform: none;
-  letter-spacing: 0.04em;
 }
 
 /* Tools use the EPUB bar's language: borderless until hover, sans small caps. */
@@ -235,6 +215,17 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   white-space: nowrap;
+}
+
+.pdf-bar__percent {
+  min-width: 34px;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
 }
 
 /* Honest limitation, stated once ----------------------------------------- */
@@ -409,15 +400,6 @@
   line-height: 1.4;
   text-align: center;
 }
-
-.pdf-bar__fit-note {
-  margin: 0;
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pdf-continuous__skeleton {
     animation: none;
@@ -746,7 +728,7 @@
   }
 
   .app--reader .pdf-stage {
-    padding-bottom: 72px;
+    padding-bottom: 0;
   }
 
   .app--reader .pdf-bar {
@@ -876,3 +858,97 @@
   }
 }
 
+
+/* --------------------------------------------------------------------------
+   Reading route: full-width top bar
+   --------------------------------------------------------------------------
+   `#reader-top-bar-slot` belongs to the shell, above both panes. The PDF bar
+   keeps every control but lays them out in one row, the same strip the EPUB
+   reader uses. The dock/sheet rules above still own phones.
+   -------------------------------------------------------------------------- */
+
+.app--reader .reader-topbar .pdf-bar {
+  position: static;
+  inset: auto;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: visible;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+  backdrop-filter: none;
+}
+
+/* Keep the book identity on the left; the controls cluster in the middle. */
+.app--reader .reader-topbar .pdf-bar__head {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app--reader .reader-topbar .reader-bar__center {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app--reader .reader-topbar .pdf-bar__back,
+.app--reader .reader-topbar .pdf-bar__settings {
+  display: inline-flex;
+}
+
+.app--reader .reader-topbar .pdf-bar__back {
+  order: 0;
+  font-size: var(--text-xl);
+  line-height: 1;
+  text-transform: none;
+}
+
+.app--reader .reader-topbar .pdf-bar__contents {
+  order: 0;
+}
+
+.app--reader .reader-topbar .pdf-bar__title {
+  order: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The rail header already names the book; keep the page status. */
+.app--reader .reader-topbar .pdf-bar__book {
+  display: none;
+}
+
+.app--reader .reader-topbar .pdf-bar__group {
+  order: 2;
+}
+
+.app--reader .reader-topbar .pdf-bar__foot {
+  order: 4;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.app--reader .reader-topbar .pdf-bar__settings {
+  order: 5;
+}
+
+/* Explanations belong in the stage, not in 48 px of chrome. */
+.app--reader .reader-topbar .pdf-notice {
+  display: none;
+}
