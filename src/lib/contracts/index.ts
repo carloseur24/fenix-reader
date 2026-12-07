@@ -69,6 +69,12 @@ export interface Appearance {
   lineHeight: number;
   margin: 'narrow' | 'medium' | 'wide';
   justify: boolean;
+  /**
+   * Reading zoom as a percentage of `size`: 100 keeps the chosen size, 150 is
+   * one and a half times larger. EPUB has no bitmap to scale, so zoom is applied
+   * to `font-size`; PDF owns its own pixel zoom and never reads this field.
+   */
+  zoom: number;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -77,6 +83,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   lineHeight: 1.6,
   margin: 'medium',
   justify: false,
+  zoom: 100,
 };
 
 /* ------------------------------------------------------------------ */
