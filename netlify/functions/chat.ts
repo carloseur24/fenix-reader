@@ -213,6 +213,28 @@ function buildTarget(record: Record<string, unknown>): ProxyTarget | Response {
 const KEY_SHAPED =
   /(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]{8,})/gi;
 
+/**
+ * OpenCode Go requires a stable `x-opencode-session` so it can route and cache
+ * prompts. The reader has no server-side conversation id here, so the proxy
+ * derives one from the account + endpoint: stable across every request a
+ * reader makes, and never sent anywhere except the allowlisted host.
+ */
+function sessionFor(apiKey: string, host: string): string {
+  const input = `${apiKey}|${host}`;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fenix-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+/** A gateway that requires session affinity (OpenCode Go) needs this header. */
+function isOpencodeHost(host: string): boolean {
+  return host === 'opencode.ai' || host.endsWith('.opencode.ai');
+}
+
+
 function redact(text: string, apiKey: string): string {
   const withoutKey = apiKey ? text.split(apiKey).join('[redacted]') : text;
   return withoutKey
@@ -276,8 +298,12 @@ export default async function handler(
     'Content-Type': 'application/json',
     Accept: 'text/event-stream',
     'Accept-Encoding': 'identity',
+    'User-Agent': 'fenix-reader/0.1',
   };
   if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
+  if (isOpencodeHost(target.url.hostname)) {
+    headers['x-opencode-session'] = sessionFor(target.apiKey, target.url.hostname);
+  }
 
   let upstream: Response;
   try {

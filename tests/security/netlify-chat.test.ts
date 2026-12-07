@@ -113,12 +113,17 @@ describe('netlify /api/chat', () => {
     const encoder = new TextEncoder();
     let seenUrl = '';
     let seenAuth = '';
+    let seenSession = '';
+    let seenUserAgent = '';
 
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: URL | string, init?: RequestInit) => {
         seenUrl = String(url);
-        seenAuth = (init?.headers as Record<string, string>)?.Authorization ?? '';
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        seenAuth = headers.Authorization ?? '';
+        seenSession = headers['x-opencode-session'] ?? '';
+        seenUserAgent = headers['User-Agent'] ?? '';
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
@@ -137,7 +142,26 @@ describe('netlify /api/chat', () => {
     expect(response.headers.get('content-type')).toBe('text/event-stream');
     expect(seenUrl).toBe(`${BASE_URL}/chat/completions`);
     expect(seenAuth).toBe('Bearer sk-test-key-1234567890');
+    expect(seenSession).toMatch(/^fenix-[0-9a-f]{8}$/);
+    expect(seenUserAgent).toBe('fenix-reader/0.1');
     await expect(response.text()).resolves.toContain('[DONE]');
+  });
+
+  it('sends a stable session id and never derives it per request', async () => {
+    const sessions: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: URL | string, init?: RequestInit) => {
+        sessions.push(((init?.headers ?? {}) as Record<string, string>)['x-opencode-session'] ?? '');
+        return new Response('data: [DONE]\n\n', { status: 200 });
+      }),
+    );
+
+    await handler(request(payload()), { ip: '1.1.1.12' });
+    await handler(request(payload()), { ip: '1.1.1.13' });
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]).toBe(sessions[1]);
+    expect(sessions[0]).not.toBe('');
   });
 
   it('passes the upstream error through and redacts the key', async () => {
