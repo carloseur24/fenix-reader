@@ -68,6 +68,10 @@ export interface EpubLocations {
   load(serialized: string): unknown;
   save(): string;
   percentageFromCfi(cfi: string): number | null;
+  /** Index of the nearest location break, or -1 before generation completes. */
+  locationFromCfi(cfi: string): number;
+  /** CFI at a zero-based location break, or -1 when out of range. */
+  cfiFromLocation(index: number): string | number;
   length(): number;
 }
 
