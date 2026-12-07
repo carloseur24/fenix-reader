@@ -150,7 +150,7 @@ export function ReaderProvider({ handle = null, children }: ReaderProviderProps)
 
 /**
  * The only hook the appearance panel, rail, player and artifact views need.
- * Returns null until an EPUB rendition is mounted (and forever for PDFs).
+ * Returns null until a reader (EPUB or PDF) is mounted.
  */
 export function useReaderHandle(): ReaderHandle | null {
   const nearby = useContext(ReaderHandleContext);
