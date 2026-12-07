@@ -26,11 +26,49 @@ export const reader = {
 
   'reader.contents': 'Contents',
 
+  'reader.contentsHint': 'Open the contents (Ctrl+Shift+C)',
+
   'reader.closeContents': 'Close contents',
 
   'reader.close': 'Close',
 
   'reader.chapters': 'Chapters',
+
+  'reader.goToPage': 'Go to page',
+
+  'reader.pageNumber': 'Page number',
+
+  'reader.pageNumberRange': 'Page number, 1 to {total}',
+
+  'reader.help': 'Tips and shortcuts',
+
+  'reader.helpShort': 'Help',
+
+  'reader.helpTitle': 'Tips and shortcuts',
+
+  'reader.helpIntro': 'Everything you can do from here, with and without a keyboard.',
+
+  'reader.helpKeys': 'Keyboard shortcuts',
+
+  'reader.helpTipsTitle': 'Reading tips',
+
+  'reader.helpContentsKey': 'Open or close Contents',
+
+  'reader.helpCloseKey': 'Close Contents or this panel',
+
+  'reader.helpPageTurnKey': 'Turn the page',
+
+  'reader.helpRailKey': 'Show or hide the study rail',
+
+  'reader.helpJumpKey': 'Jump to a page',
+
+  'reader.helpJumpValue': 'Type a number and press Enter',
+
+  'reader.helpSwipeTip': 'On a touch screen, swipe the page to turn it.',
+
+  'reader.helpEdgeTip': 'Tap the right or left edge of a page to move forward or back.',
+
+  'reader.helpKeepTip': 'Your place is saved automatically on this device.',
 
   'reader.tocEmpty':
     'This book has no table of contents. Use the page arrows or the arrow keys to move through it.',
