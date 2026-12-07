@@ -9,13 +9,37 @@ export const appearance = {
 
   'appearance.closeAria': 'Close appearance settings',
 
+  'appearance.tabLayout': 'Layout',
+
+  'appearance.tabType': 'Type',
+
   'appearance.loading': 'Reading your settings…',
 
   'appearance.pdfNotice': 'PDF is fixed layout. Convert it to EPUB to change the type.',
 
   'appearance.typeface': 'Typeface',
 
+  'appearance.typography': 'Text & spacing',
+
   'appearance.textSize': 'Text size',
+
+  'appearance.smallerText': 'Smaller text',
+
+  'appearance.largerText': 'Larger text',
+
+  'appearance.zoom': 'Zoom',
+
+  'appearance.zoomPercent': '{percent}%',
+
+  'appearance.zoomOut': 'Zoom out',
+
+  'appearance.zoomIn': 'Zoom in',
+
+  'appearance.resetZoom': 'Reset zoom to 100%',
+
+  'appearance.resetZoomAria': 'Zoom {percent} percent. Activate to reset to 100 percent.',
+
+  'appearance.zoomHint': 'Ctrl/⌘ + and − change the text size, not the browser page.',
 
   'appearance.lineHeight': 'Line height',
 
