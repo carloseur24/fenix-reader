@@ -6,6 +6,7 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "proxy/**/*.ts",
+    "netlify/**/*.ts",
     "*.ts"
   ],
   "exclude": [
