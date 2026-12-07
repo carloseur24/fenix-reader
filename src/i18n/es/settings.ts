@@ -97,7 +97,7 @@ export const settings = {
     'La prueba pide al proveedor su lista de modelos. Comprueba la clave, la ruta CORS y la URL base sin gastar una petición de chat.',
 
   'settings.proxyOn':
-    'El modo de proxy local está activado: si un proveedor bloquea esta página, la respuesta se puede reintentar mediante /api/chat. El proxy reenvía tu clave en cada petición y no guarda nada.',
+    'El modo proxy está activado: las respuestas de un endpoint personalizado pasan por la función /api/chat de esta app, así que una pasarela que bloquea al navegador sigue funcionando. La función reenvía tu clave en cada petición y no guarda nada.',
 
   'settings.proxyOff':
     'Un proveedor que bloquea las solicitudes del navegador (CORS) puede usar el proxy local opcional descrito en proxy/README.md. Está desactivado en la compilación predeterminada.',

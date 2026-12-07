@@ -97,7 +97,7 @@ export const settings = {
     'The test asks the provider for its model list. It checks the key, the CORS path and the base URL without spending a chat request.',
 
   'settings.proxyOn':
-    'Local proxy mode is on: if a provider blocks this page, the reply can be retried through /api/chat. The proxy forwards your key per request and stores nothing.',
+    'Proxy mode is on: replies from a custom endpoint go through this app’s /api/chat function, so a gateway that blocks browser requests still works. The function forwards your key per request and stores nothing.',
 
   'settings.proxyOff':
     'A provider that blocks browser requests (CORS) can use the optional local proxy described in proxy/README.md. It is off in the default build.',

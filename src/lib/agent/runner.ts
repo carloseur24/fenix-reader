@@ -28,7 +28,7 @@ import { isByokError } from '../byok/errors';
 import { requireProviderKey } from '../byok/keys';
 import { baseUrlFor, loadPrefs, modelFor } from '../byok/prefs';
 import { requireProvider } from '../byok/providers';
-import { streamChat } from '../byok/stream';
+import { proxyEnabled, streamChat } from '../byok/stream';
 import {
   appendAssistantMessage,
   appendUserMessage,
@@ -336,11 +336,16 @@ async function callModel(
     apiKey = await requireProviderKey(provider);
 
     let text = '';
+    // A deployed build can give `custom` a same-origin route (`/api/chat`)
+    // when the upstream gateway refuses the browser preflight. Other
+    // providers keep their direct path, which already passes CORS.
+    const useProxy = provider.id === 'custom' && proxyEnabled();
     const stream = streamChat({
       provider: provider.id,
       model,
       apiKey,
       ...(baseUrl ? { baseUrl } : {}),
+      ...(useProxy ? { useProxy: true } : {}),
       messages: [{ role: 'user', content: request.prompt }],
       system: request.system,
       temperature: 0.4,
