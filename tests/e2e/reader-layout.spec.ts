@@ -191,6 +191,56 @@ test.describe('layout settings on desktop', () => {
     hasTouch: false,
   });
 
+  test('EPUB: the top-bar size control expands, edits and syncs with the panel', async ({
+    page,
+  }) => {
+    const imported = await importViaHook(page, BOOK);
+    await openReader(page, String(imported.id));
+
+    const bar = page.locator('.reader-topbar');
+    const trigger = bar.locator('.rr-scale__trigger');
+    await expect(trigger).toContainText('px');
+    await trigger.click();
+
+    const popover = bar.locator('.rr-scale__popover');
+    await expect(popover).toBeVisible();
+
+    // Keyboard shortcuts drive the same visible number, not a hidden zoom.
+    await page.keyboard.press('Control+=');
+    await expect(trigger).toContainText('20 px');
+    await page.keyboard.press('Control+0');
+    await expect(trigger).toContainText('19 px');
+
+    const input = popover.locator('.rr-scale__number');
+    await input.fill('40');
+    await input.press('Enter');
+    await expect(trigger).toContainText('40 px');
+
+    await page.locator('.rr-epub__settings').click();
+    const panel = page.locator('.appearance__panel');
+    await panel.getByRole('tab', { name: 'Type' }).click();
+    await expect(panel.locator('.appearance__value').first()).toHaveText('40 px');
+  });
+
+  test('PDF: the appearance panel fit control drives the reader', async ({ page }) => {
+    const imported = await importViaHook(page, PDF);
+    await page.goto(`/read/${String(imported.id)}?e2e=1`);
+    await expect(page.locator('canvas.pdf-page__canvas')).toHaveAttribute(
+      'aria-label',
+      'Page 1 of 40',
+      { timeout: 30_000 },
+    );
+
+    const reader = page.locator('.pdf-reader');
+    await expect(reader).toHaveAttribute('data-fit', 'page');
+
+    await page.locator('.pdf-bar__settings').click();
+    const panel = page.locator('.appearance__panel');
+    await expect(panel.getByRole('group', { name: 'Fit', exact: true })).toBeVisible();
+    await panel.locator('.rr-nav__option', { hasText: 'Fill (crop)' }).click();
+    await expect(reader).toHaveAttribute('data-fit', 'fill');
+  });
+
   test('EPUB: the appearance panel owns the same controls and a spread applies', async ({
     page,
   }) => {
