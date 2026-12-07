@@ -13,6 +13,7 @@ import {
   importViaHook,
   openReader,
   openStudyView,
+  readerCfi,
   type StudyView,
 } from './helpers';
 
@@ -68,7 +69,7 @@ test('four tabs render, Ask owns no notes/bookmark list or mode bar, each view h
   await expect(page.getByText('All Books')).toHaveCount(0);
 });
 
-test('tablist is a roving-tabindex tablist with wrap, Home and End', async ({ page }) => {
+test('desktop arrows page the reader while a study tab holds focus', async ({ page }) => {
   await openBook(page);
   await openStudyView(page, 'ask');
 
@@ -77,22 +78,20 @@ test('tablist is a roving-tabindex tablist with wrap, Home and End', async ({ pa
     page.evaluate(() => document.activeElement?.getAttribute('id') ?? '');
 
   await page.locator('#study-tab-ask').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#study-tab-notes')).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(activeId).toBe('study-tab-notes');
+  await expect.poll(activeId).toBe('study-tab-ask');
 
-  await page.keyboard.press('End');
-  await expect(page.locator('#study-tab-listen')).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(activeId).toBe('study-tab-listen');
-
-  // Wrapping forward from the last tab returns to the first.
+  // A focused tab must not swallow the reader's page turn: the arrow stays
+  // with the book, and the tab selection does not move.
+  const before = await readerCfi(page);
   await page.keyboard.press('ArrowRight');
+  await expect.poll(() => readerCfi(page), { timeout: 10_000 }).not.toBe(before);
   await expect(page.locator('#study-tab-ask')).toHaveAttribute('aria-selected', 'true');
   await expect.poll(activeId).toBe('study-tab-ask');
 
-  // And wrapping backwards from the first returns to the last.
-  await page.keyboard.press('ArrowLeft');
+  // Home/End remain the tablist's own keys.
+  await page.keyboard.press('End');
   await expect(page.locator('#study-tab-listen')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(activeId).toBe('study-tab-listen');
 
   await page.keyboard.press('Home');
   await expect(page.locator('#study-tab-ask')).toHaveAttribute('aria-selected', 'true');
