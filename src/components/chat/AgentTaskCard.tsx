@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useState } from 'react';
 import type { AgentProposedNote, AgentStep, AgentTask, AgentTaskStatus } from '../../lib/agent';
+import { formatDuration } from '../../lib/agent';
 import type { Citation } from '../../lib/study/citations';
 import { loadOutline, type StudyOutline } from '../../lib/study/outline';
 import { useT, type MessageKey } from '../../i18n';
@@ -111,6 +112,8 @@ interface Props {
   onContinue: (taskId: string) => void;
   onSaveProposed: (task: AgentTask, proposed: AgentProposedNote) => Promise<SaveProposalResult>;
   onDismissProposed: (taskId: string, proposedId: string) => void;
+  /** Show model latency per step and the task total. */
+  showTimings?: boolean;
 }
 
 export default function AgentTaskCard({
@@ -123,6 +126,7 @@ export default function AgentTaskCard({
   onContinue,
   onSaveProposed,
   onDismissProposed,
+  showTimings = false,
 }: Props) {
   const { t } = useT();
   const goalId = useId();
@@ -159,6 +163,11 @@ export default function AgentTaskCard({
       : runningIndex >= 0
         ? runningIndex + 1
         : Math.min(total, Math.max(1, doneCount + 1));
+
+  const totalTime =
+    showTimings && task.finishedAt && task.finishedAt > task.createdAt
+      ? formatDuration(task.finishedAt - task.createdAt)
+      : '';
 
   const lastStep = task.steps[total - 1];
   const finalAnswer =
@@ -228,6 +237,11 @@ export default function AgentTaskCard({
             {t('ask.stepOf', { current, total })}
           </span>
         ) : null}
+        {totalTime ? (
+          <span className="ask-task__time" title={t('ask.taskTimeTitle')}>
+            {t('ask.taskTime', { duration: totalTime })}
+          </span>
+        ) : null}
         {detailsAvailable ? (
           <button
             type="button"
@@ -255,6 +269,7 @@ export default function AgentTaskCard({
           streams={streams}
           expanded={expanded}
           onRetry={(stepId) => onRetry(task.id, stepId)}
+          showTimings={showTimings}
         />
       )}
 
