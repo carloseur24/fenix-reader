@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useT } from '../../i18n';
 import { PAGE_RENDER_TIMEOUT_MS, renderPdfPage } from '../../lib/pdf/document';
+import { paintTextLayer, type TextLayerHandle } from '../../lib/pdf/text-layer';
 import { pixelScale, spreadPages, spreadStart, ZOOM_STEPS } from '../../lib/pdf/view';
 
 /** Until a page reports its real aspect ratio, reserve a portrait sheet. */
@@ -70,6 +71,7 @@ function ContinuousPage({
   const { t } = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
   const taskRef = useRef<RenderTask | null>(null);
   const [near, setNear] = useState(false);
   const [state, setState] = useState<'idle' | 'rendering' | 'done' | 'error'>('idle');
@@ -108,12 +110,14 @@ function ContinuousPage({
       canvas.width = 0;
       canvas.height = 0;
     }
+    textRef.current?.replaceChildren();
     setState('idle');
   }, [near]);
 
   useEffect(() => {
     if (!near) return;
     let cancelled = false;
+    let textLayer: TextLayerHandle | null = null;
     setState('rendering');
 
     void (async () => {
@@ -166,6 +170,22 @@ function ContinuousPage({
       setMeasured({ width: viewport.width, height: viewport.height });
       setMeasuredKey(renderKey);
       setState('done');
+
+      // The bitmap is on screen; the words can arrive a beat later. Selection
+      // only needs the spans, so a slow text pass never blocks the page.
+      const textHost = textRef.current;
+      if (textHost) {
+        textHost.style.width = `${viewport.width.toFixed(2)}px`;
+        textHost.style.height = `${viewport.height.toFixed(2)}px`;
+        await paintTextLayer(pdfPage, textHost, viewport)
+          .then((handle) => {
+            if (cancelled) handle.cancel();
+            else textLayer = handle;
+          })
+          .catch(() => {
+            textHost.replaceChildren();
+          });
+      }
     })().catch((error: unknown) => {
       if (cancelled || isRenderingCancelled(error)) return;
       setState('error');
@@ -174,6 +194,8 @@ function ContinuousPage({
 
     return () => {
       cancelled = true;
+      textLayer?.cancel();
+      textLayer = null;
       const task = taskRef.current;
       taskRef.current = null;
       cancelRender(task);
@@ -195,6 +217,7 @@ function ContinuousPage({
         role="img"
         aria-label={t('pdf.canvasLabel', { page: pageNumber, total })}
       />
+      <div ref={textRef} className="textLayer pdf-continuous__text" />
       {state === 'rendering' ? (
         <span className="pdf-continuous__skeleton" aria-hidden="true" />
       ) : null}
