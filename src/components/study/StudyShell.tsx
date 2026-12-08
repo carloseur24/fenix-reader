@@ -6,7 +6,7 @@
  * `flex: none`, and `.study-shell__view` is the only `overflow-y: auto`
  * element. A view never adds a page-level scroller of its own.
  */
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useT } from '../../i18n';
 import type { BookRecord } from '../../lib/contracts';
 import {
@@ -14,6 +14,7 @@ import {
   subscribeRailCollapsed,
   toggleRailCollapsed,
 } from '../../lib/rail-collapse';
+import { scheduleChunking } from '../../lib/study';
 import { getRailState, setRailView, subscribeRail } from '../chrome/rail-store';
 import StudyNav, { studyPanelId, studyTabId } from './StudyNav';
 import StudyViewBoundary from './StudyViewBoundary';
@@ -33,6 +34,12 @@ export default function StudyShell({ book }: Props) {
     isRailCollapsed,
     isRailCollapsed,
   );
+
+  // Index the book in the background the moment its rail opens. Retrieval,
+  // the outline and every agent step read the chunk table; without this pass
+  // a fresh import has nothing to retrieve and answers "not in this book".
+  // The pass is idempotent, so a second mount shares the same run.
+  useEffect(() => scheduleChunking(book.id), [book.id]);
 
   return (
     <div className="study-shell" data-study-view={view}>
