@@ -14,9 +14,10 @@ interface Props {
   streams: AgentStreams;
   expanded: boolean;
   onRetry: (stepId: string) => void;
+  showTimings?: boolean;
 }
 
-export default function AgentPlan({ task, streams, expanded, onRetry }: Props) {
+export default function AgentPlan({ task, streams, expanded, onRetry, showTimings }: Props) {
   const { t } = useT();
   if (task.steps.length === 0) return null;
 
@@ -34,6 +35,7 @@ export default function AgentPlan({ task, streams, expanded, onRetry }: Props) {
             streamText={streams[step.id] ?? ''}
             expanded={expanded && index < lastIndex}
             onRetry={() => onRetry(step.id)}
+            showTimings={showTimings}
           />
         ))}
       </ol>
