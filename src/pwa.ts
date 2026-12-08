@@ -43,6 +43,10 @@ function showUpdateBanner(onUpdate: () => void): void {
   banner.id = UPDATE_BANNER_ID;
   banner.dataset.pwaUpdate = 'ready';
   banner.setAttribute('role', 'status');
+  // Theme tokens live in `src/styles/tokens.css`: `--paper` / `--paper-sunk`
+  // for surfaces, `--ink` for text and `--rule` for hairlines. Using those
+  // names (instead of invented ones with light fallbacks) is what keeps the
+  // banner legible in sepia, paper and night alike.
   banner.style.cssText = [
     'position:fixed',
     'inset-block-end:calc(1rem + env(safe-area-inset-bottom, 0px))',
@@ -53,11 +57,11 @@ function showUpdateBanner(onUpdate: () => void): void {
     'align-items:center',
     'justify-content:space-between',
     'padding:.75rem 1rem',
-    'border:1px solid var(--line, #c9c2b4)',
-    'border-radius:.75rem',
-    'background:var(--surface, #fffaf0)',
-    'color:var(--ink, #241f18)',
-    'box-shadow:0 6px 24px rgb(0 0 0 / 18%)',
+    'border:1px solid var(--rule, #d9d1c1)',
+    'border-radius:0',
+    'background:var(--paper-sunk, #ede7da)',
+    'color:var(--ink, #071836)',
+    'box-shadow:var(--shadow-sheet, 0 6px 24px rgb(0 0 0 / 18%))',
     'font:inherit',
   ].join(';');
 
@@ -73,7 +77,7 @@ function showUpdateBanner(onUpdate: () => void): void {
   update.textContent = strings.update;
   update.dataset.pwaUpdateAccept = '';
   update.style.cssText =
-    'border:0;border-radius:.5rem;padding:.4rem .7rem;font:inherit;font-weight:600;cursor:pointer;background:var(--ink, #241f18);color:var(--surface, #fffaf0)';
+    'border:0;border-radius:0;padding:.4rem .7rem;font:inherit;font-weight:600;cursor:pointer;background:var(--ink, #071836);color:var(--paper, #f6f2e9)';
   update.addEventListener('click', () => {
     update.disabled = true;
     update.textContent = '…';
@@ -84,7 +88,7 @@ function showUpdateBanner(onUpdate: () => void): void {
   later.type = 'button';
   later.textContent = strings.later;
   later.style.cssText =
-    'border:0;border-radius:.5rem;padding:.4rem .7rem;font:inherit;cursor:pointer;background:transparent;color:inherit';
+    'border:0;border-radius:0;padding:.4rem .7rem;font:inherit;cursor:pointer;background:transparent;color:inherit';
   later.addEventListener('click', () => banner.remove());
 
   actions.append(update, later);

@@ -17,13 +17,20 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type {
+  PDFDocumentLoadingTask,
+  PDFDocumentProxy,
+  PDFPageProxy,
+  PageViewport,
+  RenderTask,
+} from 'pdfjs-dist';
 
 import { useT } from '../../i18n';
 import type { BookRecord, ReaderHandle } from '../../lib/contracts';
 import { get } from '../../lib/db';
 import { resolveBookId } from '../../lib/navigation';
-import { loadPdfOutline } from '../../lib/pdf/outline';
+import { loadPdfToc } from '../../lib/pdf/toc';
+import { paintTextLayer, type TextLayerHandle } from '../../lib/pdf/text-layer';
 import type { ReaderTocEntry } from '../../lib/reader/toc';
 import ReaderBar from '../reader/ReaderBar';
 import ReaderLiveRegion from '../reader/ReaderLiveRegion';
@@ -240,6 +247,8 @@ export default function PdfReader({ bookId = '' }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageFrameRef = useRef<HTMLDivElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
+  const textLayersRef = useRef<TextLayerHandle[]>([]);
   const slideRef = useRef<{ axis: 'X' | 'Y' } | null>(null);
   const slideTimerRef = useRef<number | null>(null);
   const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
@@ -465,7 +474,7 @@ export default function PdfReader({ bookId = '' }: Props) {
       return;
     }
     let cancelled = false;
-    void loadPdfOutline(doc)
+    void loadPdfToc(doc)
       .then((entries) => {
         if (!cancelled) setTocEntries(entries);
       })
@@ -588,6 +597,12 @@ export default function PdfReader({ bookId = '' }: Props) {
     let cancelled = false;
     setRendering(true);
 
+    // A new page owns a new text layer; the old spans must not linger over the
+    // incoming bitmap while it renders.
+    for (const layer of textLayersRef.current) layer.cancel();
+    textLayersRef.current = [];
+    textLayerRef.current?.replaceChildren();
+
     void (async () => {
       const pages = spreadPages(displayStart, doc.numPages, spread);
       const pdfPages = await Promise.all(pages.map((pageNumber) => doc.getPage(pageNumber)));
@@ -651,6 +666,12 @@ export default function PdfReader({ bookId = '' }: Props) {
       scratchContext.fillRect(0, 0, width, height);
 
       let offsetX = 0;
+      const textPages: Array<{
+        page: PDFPageProxy;
+        viewport: PageViewport;
+        left: number;
+        top: number;
+      }> = [];
       for (const { pdfPage, pageRotation, base } of prepared) {
         const viewport = pdfPage.getViewport({ scale, rotation: pageRotation });
         const pageWidth = Math.max(1, Math.floor(viewport.width * outputScale));
@@ -676,6 +697,7 @@ export default function PdfReader({ bookId = '' }: Props) {
         renderTaskRef.current = null;
 
         const offsetY = ((combinedHeight - base.height) / 2) * scale;
+        textPages.push({ page: pdfPage, viewport, left: offsetX, top: offsetY });
         scratchContext.drawImage(
           pageCanvas,
           Math.round(offsetX * outputScale),
@@ -697,6 +719,30 @@ export default function PdfReader({ bookId = '' }: Props) {
       setPaintedPage(pages[0]);
       setRendering(false);
       finishSlideIn();
+
+      // The bitmap is the page; these sheets are the words on it. Each sheet
+      // is positioned at the same offset as its slice of the combined canvas,
+      // so a spread selects left page then right page in reading order.
+      const textHost = textLayerRef.current;
+      if (textHost) {
+        for (const entry of textPages) {
+          const sheet = document.createElement('div');
+          sheet.className = 'textLayer pdf-page__text-sheet';
+          sheet.style.left = `${entry.left.toFixed(2)}px`;
+          sheet.style.top = `${entry.top.toFixed(2)}px`;
+          sheet.style.width = `${entry.viewport.width.toFixed(2)}px`;
+          sheet.style.height = `${entry.viewport.height.toFixed(2)}px`;
+          textHost.append(sheet);
+          void paintTextLayer(entry.page, sheet, entry.viewport)
+            .then((layer) => {
+              if (cancelled) layer.cancel();
+              else textLayersRef.current.push(layer);
+            })
+            .catch(() => {
+              sheet.replaceChildren();
+            });
+        }
+      }
 
       // Apply the pending scroll reset only after the canvas has its new size.
       // Fill crops by design, so it always parks the sheet in the exact middle
@@ -724,6 +770,8 @@ export default function PdfReader({ bookId = '' }: Props) {
     return () => {
       cancelled = true;
       setRendering(false);
+      for (const layer of textLayersRef.current) layer.cancel();
+      textLayersRef.current = [];
       const task = renderTaskRef.current;
       renderTaskRef.current = null;
       cancelRender(task);
@@ -873,10 +921,6 @@ export default function PdfReader({ bookId = '' }: Props) {
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
           return;
         }
-        // When the scroll region has keyboard focus, arrows and PageUp/PageDown
-        // belong to the browser: a page can be taller than the stage. A mouse
-        // click that focuses it does not count — there the shortcuts still page.
-        if (target === stageRef.current && stageRef.current?.matches(':focus-visible')) return;
       }
 
       if (flow === 'continuous') {
@@ -1327,7 +1371,6 @@ export default function PdfReader({ bookId = '' }: Props) {
             data-flow={flow}
             data-direction={direction}
             data-spread={spread}
-            tabIndex={0}
           >
             {fixed ? (
               <div className="pdf-stage__inner">
@@ -1338,6 +1381,7 @@ export default function PdfReader({ bookId = '' }: Props) {
                     role="img"
                     aria-label={canvasLabel}
                   />
+                  <div className="pdf-page__text" ref={textLayerRef} />
                   <EdgeTap
                     side="prev"
                     label={t('pdf.previousPage')}

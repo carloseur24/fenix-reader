@@ -68,7 +68,7 @@ Rules for an adapter:
 | 2 | Page model: EPUB CFI/locations vs PDF fixed pages | Different coordinate systems | each `lib/` |
 | 3 | Raster controls: rotate, dim, pixel zoom, download | No equivalent on reflowable text | `PdfReader.tsx` |
 | 4 | Fit modes: page / width / fill | Only a fixed sheet has an aspect ratio to fit | `PdfFitControls.tsx` |
-| 5 | Selection, highlights, notes | Needs a PDF text layer; the text layer is readable but highlight painting is not built | EPUB only |
+| 5 | Highlights, notes | Selection works through a pdf.js text layer, but highlight painting and notes are EPUB-only | EPUB only |
 | 6 | `ReaderHandle.getChapterText` semantics | EPUB returns a chapter; PDF returns the current page's text layer | each `lib/`; the contract is the same |
 
 These are **not** parity bugs. Do not add them to the other reader.
@@ -122,11 +122,14 @@ PDF: `toc, pageNumbers, percent, rasterZoom, rotate, dim, fit, download, chapter
 
 Tracked here so they are not rediscovered as "bugs":
 
-- PDF Contents uses `doc.getOutline()` through `lib/pdf/outline.ts`; a PDF
-  without an outline opens the drawer with the empty-state sentence.
+- PDF Contents prefers `doc.getOutline()` through `lib/pdf/outline.ts`; when a
+  PDF publishes no outline, `lib/pdf/toc.ts` derives one from a printed
+  contents page, then from the running headings, so the drawer is rarely empty.
 - PDF publishes a `ReaderHandle`; `getChapterText` returns the current page's
   text layer (a PDF has pages, not chapters).
-- PDF has a readable text layer for `getChapterText`, but highlight painting and
-  text selection are still EPUB-only.
+- PDF pages carry a selectable pdf.js text layer over the canvas; highlight
+  painting and notes are still EPUB-only.
+- Derived PDF contents also label study chunks, so a citation names the
+  chapter rather than only the page number.
 - Fault cards share `ReaderNotice`; their placement (EPUB overlay, PDF replaces
   the stage) is intentionally format-specific.
