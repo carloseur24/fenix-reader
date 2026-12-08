@@ -15,7 +15,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../i18n';
-import { READER_TOP_BAR_SLOT_ID } from '../../lib/reader/slots';
+import { READER_MOBILE_CONTENTS_SLOT_ID, READER_TOP_BAR_SLOT_ID } from '../../lib/reader/slots';
 import { useMediaQuery } from '../../lib/reader/use-media-query';
 import { usePortalSlot } from '../../lib/reader/use-portal-slot';
 
@@ -74,6 +74,7 @@ export default function ReaderBar({
   const { t } = useT();
   const desktop = useMediaQuery('(min-width: 1024px)');
   const slot = usePortalSlot(READER_TOP_BAR_SLOT_ID);
+  const mobileContentsSlot = usePortalSlot(READER_MOBILE_CONTENTS_SLOT_ID);
 
   // The appearance panel is another island. Click its trigger rather than
   // mounting a second copy of the panel.
@@ -91,7 +92,7 @@ export default function ReaderBar({
   const contents = toc ? (
     <button
       type="button"
-      className={`${classes.tool} ${classes.contents}`}
+      className={`${classes.tool} ${classes.contents} reader-bar__contents`}
       aria-label={t('reader.contents')}
       aria-haspopup="dialog"
       aria-expanded={toc.expanded}
@@ -139,6 +140,10 @@ export default function ReaderBar({
   );
 
   const inTopBar = desktop && slot;
+  // On a phone the whole settings sheet is hidden until the three-dot button
+  // opens it. Keep Contents in the always-visible reader bar instead, so the
+  // table of contents is one tap away and not buried in the sheet.
+  const contentsInMobileBar = !desktop && mobileContentsSlot !== null;
 
   // In the shell's top strip the controls are one centered cluster; the book
   // identity stays on the left. Outside it (dock, sheet) the format's original
@@ -197,7 +202,7 @@ export default function ReaderBar({
       <nav className={classes.root} aria-label={ariaLabel}>
         <div className={classes.start}>
           {back}
-          {contents}
+          {contentsInMobileBar ? null : contents}
           {heading}
         </div>
         <div className={classes.controls}>{pageNav}</div>
@@ -205,5 +210,12 @@ export default function ReaderBar({
       </nav>
     );
 
-  return inTopBar ? createPortal(topBar, slot) : bar;
+  if (inTopBar) return createPortal(topBar, slot);
+
+  return (
+    <>
+      {contentsInMobileBar ? createPortal(contents, mobileContentsSlot) : null}
+      {bar}
+    </>
+  );
 }
