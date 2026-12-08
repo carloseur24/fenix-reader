@@ -470,6 +470,7 @@ export default function AskPanel({ book, focus }: Props) {
               onContinue={(taskId) => void runTask(taskId)}
               onSaveProposed={agent.saveProposedNote}
               onDismissProposed={agent.dismissProposedNote}
+              showTimings={prefs?.showTimings ?? false}
             />
           )}
         />
