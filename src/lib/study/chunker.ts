@@ -31,9 +31,11 @@ import { loadEpubEngine } from '../epub/engine';
 import type { EpubNavItem } from '../epub/epub-types';
 import { saveBookStats, statsKey } from '../storage/library';
 import { withTimeout } from '../storage/timeout';
+import { loadPdfToc } from '../pdf/toc';
 import {
   buildEpubOutline,
   buildPdfOutline,
+  entryForPage,
   entryForSpine,
   loadOutline,
   saveOutline,
@@ -552,6 +554,33 @@ function pageFromHref(href: string): number | null {
   return Number.isFinite(page) && page >= 1 ? page : null;
 }
 
+/**
+ * Re-label chunks indexed before a PDF's contents could be derived. The row
+ * shape is frozen, but `chapterTitle` is presentation metadata: rewriting it in
+ * place is cheaper than re-reading every page, and citations immediately name
+ * the chapter instead of only the page.
+ */
+async function retitlePdfChunks(bookId: string, outline: StudyOutline): Promise<void> {
+  const rows = await allByIndex('chunks', 'bookId', bookId);
+  if (rows.length === 0) return;
+
+  let changed = false;
+  const next = rows.map((row) => {
+    const page = pageFromHref(row.href);
+    const label = page === null ? null : entryForPage(outline, page)?.label;
+    if (!label || label === row.chapterTitle) return row;
+    changed = true;
+    return { ...row, chapterTitle: label };
+  });
+  if (!changed) return;
+
+  await putMany(
+    'chunks',
+    next.filter((row, index) => row !== rows[index]),
+  );
+  primeChunks(bookId, next);
+}
+
 async function chunkPdf(
   book: BookRecord,
   cursor: ChunkCursor | null,
@@ -568,11 +597,21 @@ async function chunkPdf(
     if (!Number.isFinite(pageCount) || pageCount < 1) throw new Error('This PDF has no pages.');
 
     const reusable =
-      storedOutline?.kind === 'pdf' && storedOutline.entries.length === pageCount
+      storedOutline?.kind === 'pdf' &&
+      storedOutline.entries.length === pageCount &&
+      storedOutline.entries.some((entry) => !/^Page \d+$/.test(entry.label))
         ? storedOutline
         : null;
-    const outline = reusable ?? buildPdfOutline(book.id, pageCount);
-    if (!reusable) await saveOutline(outline);
+    // A PDF without an embedded outline still knows its chapters: a printed
+    // contents page or the running headings name them. Chunk rows carry that
+    // label, so a citation says "Ch 5: Warm Outreach · p. 50" instead of
+    // "Page 50" and the prompt can list the book's structure.
+    const toc = reusable ? [] : await loadPdfToc(doc);
+    const outline = reusable ?? buildPdfOutline(book.id, pageCount, toc);
+    if (!reusable) {
+      await saveOutline(outline);
+      await retitlePdfChunks(book.id, outline);
+    }
 
     const existing = await allByIndex('chunks', 'bookId', book.id);
     const highest = maxIndexRow(existing);
@@ -649,7 +688,7 @@ async function chunkPdf(
         const row: ChunkRecord = {
           bookId: book.id,
           href: `page:${page}`,
-          chapterTitle: `Page ${page}`,
+          chapterTitle: entryForPage(outline, page)?.label ?? `Page ${page}`,
           index: nextIndex,
           text,
           tokens: approxTokens(text),

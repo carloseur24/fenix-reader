@@ -39,6 +39,7 @@ import {
   saveNote,
 } from '../../lib/artifacts';
 import { loadMessages, threadIdFor } from '../../lib/byok/threads';
+import { ensureChunks } from '../../lib/study';
 import { t } from '../../i18n';
 import { announceArtifactsChanged } from './bridge/events';
 
@@ -138,6 +139,9 @@ export function useAgent(bookId: string): UseAgentResult {
 
   const resume = useCallback(async () => {
     try {
+      // A task resumed after a reload may predate this session's indexing; the
+      // step context reads chunks, so finish the pass before it runs.
+      await ensureChunks(bookId).catch(() => undefined);
       const resumed = await resumeTasks();
       const mine = resumed.filter((task) => task.bookId === bookId);
       if (mine.length > 0 && currentBookRef.current === bookId) {
@@ -270,6 +274,10 @@ export function useAgent(bookId: string): UseAgentResult {
     async (goal: string, refs: readonly string[] = []): Promise<AgentTask | null> => {
       setSendError(null);
       try {
+        // The background pass starts when the rail mounts; a reader who asks in
+        // the first seconds joins that same promise instead of racing it. An
+        // empty chunk table is what makes a step answer "not in this book".
+        await ensureChunks(bookId).catch(() => undefined);
         const task = await startTask(bookId, goal, refs);
         if (task.bookId === currentBookRef.current) {
           setTasks((current) => mergeTask(current, task));

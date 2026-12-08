@@ -125,3 +125,38 @@ test('continuous PDF arrows scroll a measured slice, Page keys a page', async ({
     .poll(() => stage.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(height * 0.5);
 });
+
+test('PDF pages carry a selectable text layer and a derived contents', async ({ page }) => {
+  const imported = await importViaHook(page, PDF);
+  const bookId = String(imported.id);
+  await page.goto(`/read/${bookId}?e2e=1`);
+  await expect(page.locator('canvas.pdf-page__canvas')).toHaveAttribute(
+    'aria-label',
+    'Page 1 of 40',
+    { timeout: 30_000 },
+  );
+
+  // The bitmap is the page; the spans on top are the words. They must reach
+  // the DOM before selection, copy and "ask about this page" can work.
+  const layer = page.locator('.pdf-page .textLayer');
+  await expect(layer.locator('span').first()).toBeVisible({ timeout: 20_000 });
+  await expect(layer).toContainText('Chapter 1');
+
+  const selected = await page.evaluate(() => {
+    const span = document.querySelector('.pdf-page .textLayer span');
+    if (!span) return '';
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return selection?.toString() ?? '';
+  });
+  expect(selected.trim().length).toBeGreaterThan(0);
+
+  // This fixture has no embedded outline, so the drawer is built from the
+  // page text. A book that knows its chapters is a book the chat can cite.
+  await page.keyboard.press('Control+Shift+C');
+  await expect(page.locator('.rr-toc__panel')).toBeVisible();
+  await expect(page.locator('.rr-toc__nav')).toContainText('Chapter 1', { timeout: 30_000 });
+});

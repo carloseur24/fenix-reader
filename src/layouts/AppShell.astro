@@ -365,14 +365,18 @@ const documentTitle = t(titleKey);
           );
         };
 
-        const setOpen = (open) => {
+        const setOpen = (open, opener = null) => {
           if (!mq.matches || open === isOpen()) return;
           rail.classList.toggle('is-open', open);
           backdrop.hidden = !open;
           setToggleState(open);
 
           if (open) {
-            lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            // A pointer click no longer focuses the toggle, so remember the
+            // control that opened the sheet and hand focus back to it on close.
+            const active =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            lastFocus = opener ?? (active && active !== document.body ? active : null);
             previousOverflow = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
             rail.removeAttribute('aria-hidden');
@@ -395,7 +399,7 @@ const documentTitle = t(titleKey);
           }
         };
 
-        const openSheet = () => {
+        const openSheet = (opener = null) => {
           // Two overlays may not own the same phone screen: close the reading
           // settings before the full-height study sheet takes over.
           const settingsButton = document.querySelector('[data-reader-settings]');
@@ -405,7 +409,7 @@ const documentTitle = t(titleKey);
           ) {
             settingsButton.click();
           }
-          setOpen(true);
+          setOpen(true, opener);
         };
 
         const syncMode = () => {
@@ -429,7 +433,12 @@ const documentTitle = t(titleKey);
           }
         };
 
-        for (const toggle of toggles) toggle.addEventListener('click', openSheet);
+        for (const toggle of toggles) {
+          toggle.addEventListener('click', (event) => {
+            const opener = event.currentTarget;
+            openSheet(opener instanceof HTMLElement ? opener : null);
+          });
+        }
         backdrop.addEventListener('click', () => setOpen(false));
         if (closeButton) closeButton.addEventListener('click', () => setOpen(false));
 
@@ -836,6 +845,32 @@ const documentTitle = t(titleKey);
           setTimeout(readStatus, 0);
         });
       }
+    </script>
+
+    <script>
+      // Pointer focus policy: on a mouse click inside the reading surface, do
+      // not park focus on the clicked control. Without it a button keeps focus
+      // after the click, so the next Space re-activates it (the theme/moon
+      // toggle) and arrows are read against chrome instead of the reader.
+      // Cancelling the pointer's mousedown keeps the click itself, skips focus
+      // and text selection, and leaves the page body owning the keyboard.
+      // Keyboard users are untouched: no key dispatches mousedown, so Tab and
+      // :focus-visible still work. Scoped to the reader (top strip, settings
+      // sheet and reader stage) so the study rail keeps its own focus model.
+      // Inputs keep focus on purpose.
+      document.addEventListener(
+        'mousedown',
+        (event) => {
+          if (event.button !== 0) return;
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+          if (!target.closest('.app--reader .pane, #reader-top-bar-slot, #reader-settings')) return;
+          const chrome = target.closest('button, a[href], [role="button"]');
+          if (!chrome) return;
+          event.preventDefault();
+        },
+        true,
+      );
     </script>
   </body>
 </html>

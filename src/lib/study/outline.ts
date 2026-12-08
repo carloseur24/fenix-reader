@@ -15,6 +15,7 @@
  */
 
 import type { ReaderLocation } from '../contracts';
+import type { ReaderTocEntry } from '../reader/toc';
 import { get, put } from '../db';
 import { flattenToc, labelFromHref, normalizeHref } from '../epub/location';
 import type { EpubNavItem } from '../epub/epub-types';
@@ -361,16 +362,34 @@ export function buildEpubOutline(
   };
 }
 
-export function buildPdfOutline(bookId: string, pageCount: number): StudyOutline {
+export function buildPdfOutline(
+  bookId: string,
+  pageCount: number,
+  toc: readonly ReaderTocEntry[] = [],
+): StudyOutline {
   const total = Math.max(0, Math.floor(pageCount));
+  // A derived/embedded contents row names the chapter that starts on its page;
+  // every page until the next row inherits that label. Pages before the first
+  // row (cover, copyright, contents itself) stay "Page N".
+  const starts = toc
+    .filter((entry): entry is ReaderTocEntry & { page: number } =>
+      typeof entry.page === 'number' && entry.page >= 1 && entry.page <= total,
+    )
+    .sort((a, b) => a.page - b.page);
   const entries: OutlineEntry[] = [];
+  let current: ReaderTocEntry | null = null;
+  let next = 0;
   for (let page = 1; page <= total; page += 1) {
+    while (next < starts.length && starts[next]!.page <= page) {
+      current = starts[next]!;
+      next += 1;
+    }
     entries.push({
       number: page,
-      label: `Page ${page}`,
+      label: current?.label ?? `Page ${page}`,
       href: `page:${page}`,
       page,
-      depth: 0,
+      depth: current?.depth ?? 0,
     });
   }
   return {
@@ -389,7 +408,24 @@ export function outlineLines(outline: StudyOutline | null, maxChars: number): st
   if (!outline) return '';
   if (outline.kind === 'pdf') {
     const total = outline.entries.length;
-    return `${total} pages. Cite a page as [ch N · §Page N], where N is the page number.`;
+    const named = outline.entries.filter((entry) => !/^Page \d+$/.test(entry.label));
+    if (named.length === 0) {
+      return `${total} pages. Cite a page as [ch N · §Page N], where N is the page number.`;
+    }
+    // One row per chapter, not per page: the prompt budget stays bounded even
+    // when the derived contents names 200 chapters.
+    const lines: string[] = [];
+    let used = 0;
+    let previous = '';
+    for (const entry of named) {
+      if (entry.label === previous) continue;
+      previous = entry.label;
+      const line = `${entry.label} — p. ${entry.page ?? entry.number}`;
+      if (used + line.length + 1 > maxChars - 90) break;
+      lines.push(line);
+      used += line.length + 1;
+    }
+    return `${total} pages. Chapters:\n${lines.join('\n')}\nCite a page as [ch N · §Page N], where N is the page number.`;
   }
 
   const lines: string[] = [];

@@ -7,6 +7,7 @@
 import { expect, test } from '@playwright/test';
 import {
   BOOK,
+  PDF,
   goToSpinePage,
   importViaHook,
   openReader,
@@ -178,6 +179,40 @@ test('a collapsed rail stays collapsed when the reader is left and reopened', as
   await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
   await expect(page.locator('[data-rail]')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('rr:rail-collapsed'))).toBeNull();
+});
+
+test('PDF pointer clicks hand the keyboard back to the reader', async ({ page }) => {
+  const imported = await importViaHook(page, PDF);
+  await page.goto(`/read/${imported.id}?e2e=1`);
+
+  const canvas = page.locator('canvas.pdf-page__canvas');
+  await expect(canvas).toHaveAttribute('aria-label', 'Page 1 of 40', { timeout: 30_000 });
+
+  // Clicking the page must not focus the scroll stage. Focused scroll regions
+  // used to match :focus-visible on mouse input, painting a frame around the
+  // whole page and handing the arrow keys to native scrolling, which is dead
+  // in a fixed page.
+  const stage = page.locator('.pdf-stage');
+  const box = await stage.boundingBox();
+  if (!box) throw new Error('pdf stage has no box');
+  await page.mouse.click(box.x + box.width / 2, box.y + 40);
+  await expect(stage).not.toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(canvas).toHaveAttribute('aria-label', 'Page 2 of 40');
+  await expect(stage).not.toHaveCSS('outline-style', 'solid');
+
+  // A clicked bar button must not keep focus: Space would re-activate it
+  // instead of reaching the reader. The click itself still works.
+  const moon = page.locator('.pdf-bar').getByRole('button', { name: 'Dim the page' });
+  await moon.click();
+  await expect(page.locator('.pdf-reader')).toHaveAttribute('data-dim', 'true');
+  await expect(moon).not.toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.pdf-reader')).toHaveAttribute('data-dim', 'true');
+
+  // And the keyboard still pages after chrome interactions.
+  await page.keyboard.press('ArrowRight');
+  await expect(canvas).toHaveAttribute('aria-label', 'Page 3 of 40');
 });
 
 test('the appearance dialog is modal and closes from Escape and the backdrop', async ({

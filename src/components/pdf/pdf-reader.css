@@ -264,11 +264,6 @@
   background: #0d0c0b;
 }
 
-.pdf-stage:focus-visible {
-  outline: var(--focus-width) solid var(--accent);
-  outline-offset: calc(var(--focus-offset) * -1 - 2px);
-}
-
 /*
  * Claim the swipe axis before a finger lands. Without this the browser reads a
  * horizontal drag as an overscroll/back gesture, fires pointercancel, and the
@@ -331,6 +326,95 @@
    so blue links and red marks stay recognisable) is the honest dark mode. */
 .pdf-page__canvas--dim {
   filter: invert(1) hue-rotate(180deg) brightness(0.92);
+}
+
+/* --------------------------------------------------------------------------
+   Selectable text layer
+   --------------------------------------------------------------------------
+   pdf.js paints transparent spans on top of the bitmap; the canvas keeps the
+   pixels, the spans own the words. Everything here mirrors pdfjs-dist's own
+   `.textLayer` rules (kept local so the whole viewer stylesheet stays out of
+   the bundle). The layer sits above the canvas and below the phone edge taps,
+   so a drag selects text while a tap still turns the page.
+   -------------------------------------------------------------------------- */
+
+.pdf-page__text,
+.pdf-continuous__text {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pdf-reader .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  color-scheme: only light;
+  direction: ltr;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-reader .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+}
+
+.pdf-reader .textLayer > :not(.markedContent),
+.pdf-reader .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-reader .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-reader .textLayer ::selection {
+  background: rgb(0 0 255 / 0.25);
+  color: transparent;
+}
+
+.pdf-reader .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A spread paints two pages into one canvas; each text sheet is placed at the
+   page's own offset, so `inset: 0` from `.textLayer` must not win. */
+.pdf-reader .textLayer.pdf-page__text-sheet {
+  inset: auto;
+}
+
+/* The continuous strip already clips each page; repeating the clip on the
+   layer keeps text from bleeding into the gutter while a page is far away. */
+.pdf-continuous__page .textLayer {
+  pointer-events: auto;
 }
 
 /* --------------------------------------------------------------------------
