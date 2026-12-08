@@ -7,6 +7,7 @@
  */
 
 export * from './bridge';
+export * from './export';
 export * from './guards';
 export * from './labels';
 export * from './links';
