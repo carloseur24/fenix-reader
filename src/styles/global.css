@@ -846,6 +846,51 @@ html.is-resizing-rail iframe {
     background: var(--paper-sunk);
   }
 
+  /* Contents trigger portaled from the reader island. It sits in the visible
+     top bar next to Back, so the table of contents never hides inside the
+     three-dot settings sheet. Format bar classes are neutralised here. */
+  .reader-bar__contents-slot {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .reader-bar .reader-bar__contents {
+    appearance: none;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .reader-bar .reader-bar__contents:hover:not(:disabled) {
+    background: var(--paper-sunk);
+  }
+
+  .reader-bar .reader-bar__contents:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .reader-bar .reader-bar__contents:focus-visible {
+    outline: var(--focus-width) solid var(--accent-text);
+    outline-offset: calc(-1 * var(--focus-offset));
+  }
+
+  .reader-bar .reader-bar__contents svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .reader-bar__study {
     appearance: none;
     display: inline-flex;
