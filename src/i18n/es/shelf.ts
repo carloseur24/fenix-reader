@@ -132,6 +132,23 @@ export const shelf = {
   'shelf.storageIosNote':
     'Safari en iOS puede borrar el almacenamiento de un sitio tras siete días sin visitas; la solución fiable es mantener la aplicación instalada en uso.',
 
+  'shelf.exportArtifacts': 'Exportar notas y marcadores',
+
+  'shelf.exporting': 'Preparando exportación…',
+
+  'shelf.exportHint':
+    'Descarga un archivo Markdown con todos los marcadores y notas de todos los libros.',
+
+  'shelf.exportDone': 'Se exportaron {count} elementos guardados.',
+
+  'shelf.exportEmpty': 'Todavía no hay notas ni marcadores que exportar.',
+
+  'shelf.exportFailed': 'No se pudieron exportar tus notas y marcadores.',
+
+  'shelf.exportMissingBook': 'Libro eliminado',
+
+  'shelf.exportedOn': 'Exportado el {date}',
+
   'shelf.bookSingular': 'libro',
 
   'shelf.bookPlural': 'libros',

@@ -133,6 +133,22 @@ export const shelf = {
   'shelf.storageIosNote':
     'iOS Safari can clear a site’s storage after seven days without a visit — keeping the installed app in use is the reliable fix.',
 
+  'shelf.exportArtifacts': 'Export notes & bookmarks',
+
+  'shelf.exporting': 'Preparing export…',
+
+  'shelf.exportHint': 'Download one Markdown file with every bookmark and note, across all books.',
+
+  'shelf.exportDone': 'Exported {count} saved items.',
+
+  'shelf.exportEmpty': 'There are no notes or bookmarks to export yet.',
+
+  'shelf.exportFailed': 'Could not export your notes and bookmarks.',
+
+  'shelf.exportMissingBook': 'Removed book',
+
+  'shelf.exportedOn': 'Exported {date}',
+
   'shelf.bookSingular': 'book',
 
   'shelf.bookPlural': 'books',

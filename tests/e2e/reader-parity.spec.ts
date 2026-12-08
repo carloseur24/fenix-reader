@@ -16,13 +16,22 @@ import {
 } from './helpers';
 
 test.describe('reader chrome parity', () => {
-  test('phone sheet: EPUB and PDF expose Contents, page nav and settings', async ({ page }) => {
+  test('phone bar: Contents lives in the visible top bar, page nav in the sheet', async ({
+    page,
+  }) => {
     // EPUB
     const epub = await importViaHook(page, BOOK);
     await openReader(page, String(epub.id));
-    await openReaderSettings(page);
 
-    await expect(page.locator('.rr-epub__contents')).toBeVisible();
+    // Contents is one tap away, without opening the three-dot sheet.
+    const epubContents = page.locator('.reader-bar .rr-epub__contents');
+    await expect(epubContents).toBeVisible();
+    await epubContents.click();
+    await expect(page.locator('.rr-toc__panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.rr-toc__panel')).toBeHidden();
+
+    await openReaderSettings(page);
     await expect(page.locator('#epub-page-input')).toBeVisible();
     await expect(page.locator('[data-reader-settings]')).toBeVisible();
     await closeReaderSettings(page);
@@ -35,18 +44,21 @@ test.describe('reader chrome parity', () => {
       'Page 1 of 40',
       { timeout: 30_000 },
     );
-    await openReaderSettings(page);
 
     // The PDF now publishes the same frozen ReaderHandle as the EPUB reader.
     const location = await page.evaluate(() => window.__rrReader?.getLocation() ?? null);
     expect(location?.page).toBeGreaterThan(0);
 
-    await expect(page.locator('.pdf-bar__contents')).toBeVisible();
+    const pdfContents = page.locator('.reader-bar .pdf-bar__contents');
+    await expect(pdfContents).toBeVisible();
+
+    await openReaderSettings(page);
     await expect(page.locator('#pdf-page-input')).toBeVisible();
     await expect(page.locator('[data-reader-settings]')).toBeVisible();
+    await closeReaderSettings(page);
 
     // The trigger opens the same drawer component the EPUB reader uses.
-    await page.locator('.pdf-bar__contents').click();
+    await pdfContents.click();
     await expect(page.locator('.rr-toc__panel')).toBeVisible();
     await expect(page.locator('.rr-toc__title')).toHaveText(String(pdf.title));
   });

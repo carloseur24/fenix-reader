@@ -88,6 +88,45 @@ test('desktop keeps the two-pane reader, arrow affordances and ArrowRight paging
   await expect(page.locator('html')).not.toHaveClass(/rail-collapsed/);
 });
 
+test('the EPUB column is a measured page, centred in the pane before and after the rail collapses', async ({
+  page,
+}) => {
+  const imported = await importViaHook(page, BOOK);
+  await openReader(page, String(imported.id));
+
+  const geometry = () =>
+    page.evaluate(() => {
+      const column = document.querySelector('.rr-epub__viewport')!.getBoundingClientRect();
+      const pane = document.querySelector('.pane')!.getBoundingClientRect();
+      return {
+        left: column.left - pane.left,
+        right: pane.right - column.right,
+        width: column.width,
+        pane: pane.width,
+      };
+    });
+
+  const open = await geometry();
+  // A measured column, not the whole window: like the PDF's page, it leaves
+  // deliberate margins instead of stretching text across a wide desktop.
+  expect(open.width).toBeLessThan(open.pane - 100);
+  expect(Math.abs(open.left - open.right)).toBeLessThanOrEqual(2);
+
+  await page.getByRole('button', { name: 'Hide study rail' }).click();
+  await expect(page.locator('html')).toHaveClass(/rail-collapsed/);
+
+  await expect
+    .poll(async () => {
+      const closed = await geometry();
+      return Math.round(closed.width);
+    })
+    .toBe(Math.round(open.width));
+
+  const closed = await geometry();
+  // The freed width becomes matched margins, so the column stays centred.
+  expect(Math.abs(closed.left - closed.right)).toBeLessThanOrEqual(2);
+});
+
 test('the study rail drags between 30rem and 40rem and keeps the width', async ({ page }) => {
   await page.goto('/read/resizable-rail');
 

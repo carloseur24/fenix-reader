@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
+  buildArtifactsMarkdown,
+  buildExportFilename,
+  countExportItems,
+  downloadTextFile,
+  loadArtifactsExportData,
+  type ArtifactsExportLabels,
+} from '../../lib/artifacts';
+import {
   readStorageInfo,
   requestPersistence,
   type StorageInfo,
@@ -13,18 +21,29 @@ interface StoragePanelProps {
   refreshToken: number;
 }
 
+interface ExportNotice {
+  ok: boolean;
+  text: string;
+}
+
 /**
- * How much room the library has left, and the one button that can keep it.
+ * How much room the library has left, and the two buttons that protect it.
  *
  * The note about iOS is not boilerplate: WebKit may clear script-writable
  * storage after seven days without a visit, and persistence is the only
  * mitigation the page can request. Saying so beats a silent loss.
+ *
+ * The export button is the other mitigation: persistence can still be
+ * declined or evicted, so one Markdown file gets the reader's notes and
+ * bookmarks out of the browser entirely.
  */
 export default function StoragePanel({ bookCount, refreshToken }: StoragePanelProps) {
   const { t } = useT();
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<ExportNotice | null>(null);
   // Store the key, not the sentence: a locale change must re-render this line.
   const [persistKey, setPersistKey] = useState<MessageKey | null>(null);
 
@@ -72,6 +91,48 @@ export default function StoragePanel({ bookCount, refreshToken }: StoragePanelPr
     }
   };
 
+  /**
+   * Notes and bookmarks have no server and no export until now. One Markdown
+   * file for the whole shelf beats a per-book button: a reader backing up is
+   * protecting everything, not the book that happens to be open.
+   */
+  const exportArtifacts = async () => {
+    if (exporting) return;
+
+    setExporting(true);
+    setExportNotice(null);
+    try {
+      const data = await loadArtifactsExportData();
+      const count = countExportItems(data);
+      if (count === 0) {
+        setExportNotice({ ok: true, text: t('shelf.exportEmpty') });
+        return;
+      }
+
+      const labels: ArtifactsExportLabels = {
+        title: t('artifacts.title'),
+        bookmarks: t('artifacts.bookmarks'),
+        notes: t('artifacts.notes'),
+        missingBook: t('shelf.exportMissingBook'),
+        empty: t('shelf.exportEmpty'),
+        exportedOn: (date) => t('shelf.exportedOn', { date }),
+        page: (page) => t('artifacts.pageLabel', { page }),
+      };
+
+      const markdown = buildArtifactsMarkdown(data, labels);
+      const saved = downloadTextFile(markdown, buildExportFilename());
+      setExportNotice(
+        saved
+          ? { ok: true, text: t('shelf.exportDone', { count }) }
+          : { ok: false, text: t('shelf.exportFailed') },
+      );
+    } catch {
+      setExportNotice({ ok: false, text: t('shelf.exportFailed') });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const books = t('shelf.bookCount', {
     count: bookCount,
     books: t(bookCount === 1 ? 'shelf.bookSingular' : 'shelf.bookPlural'),
@@ -106,21 +167,42 @@ export default function StoragePanel({ bookCount, refreshToken }: StoragePanelPr
           {failed ? t('shelf.storageUnavailable', { books }) : usageLine}
         </p>
 
-        {info !== null && info.canPersist && info.persisted !== true ? (
+        <div className="lib-storage__actions">
           <button
             type="button"
             className="lib-btn lib-btn--small"
-            onClick={() => void askPersistence()}
-            disabled={asking}
+            onClick={() => void exportArtifacts()}
+            disabled={exporting}
+            title={t('shelf.exportHint')}
           >
-            {asking ? t('shelf.storageAsking') : t('shelf.storageMakePersistent')}
+            {exporting ? t('shelf.exporting') : t('shelf.exportArtifacts')}
           </button>
-        ) : null}
 
-        {info?.persisted === true ? (
-          <p className="lib-storage__state">{t('shelf.storagePersistent')}</p>
-        ) : null}
+          {info !== null && info.canPersist && info.persisted !== true ? (
+            <button
+              type="button"
+              className="lib-btn lib-btn--small"
+              onClick={() => void askPersistence()}
+              disabled={asking}
+            >
+              {asking ? t('shelf.storageAsking') : t('shelf.storageMakePersistent')}
+            </button>
+          ) : null}
+        </div>
       </div>
+
+      {info?.persisted === true ? (
+        <p className="lib-storage__state">{t('shelf.storagePersistent')}</p>
+      ) : null}
+
+      {exportNotice ? (
+        <p
+          className={`lib-storage__state${exportNotice.ok ? '' : ' lib-storage__state--error'}`}
+          role="status"
+        >
+          {exportNotice.text}
+        </p>
+      ) : null}
 
       {hasNumbers ? (
         <div className="lib-meter lib-storage__meter" aria-hidden="true">

@@ -521,6 +521,8 @@ export default function EpubReader({ book }: Props) {
   /** 1-based page and total, derived from generated locations. Null until ready. */
   const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
   const [margin, setMargin] = useState<Appearance['margin']>(DEFAULT_APPEARANCE.margin);
+  /** Reader text size, mirrored here to size the centred reading column. */
+  const [textSize, setTextSize] = useState(DEFAULT_APPEARANCE.size);
   const [atStart, setAtStart] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(() => getViewPrefs());
@@ -1047,6 +1049,7 @@ export default function EpubReader({ book }: Props) {
     appearanceGenerationRef.current += 1;
     const generation = appearanceGenerationRef.current;
     setMargin(margin);
+    setTextSize(appearance.size);
 
     const rendition = renditionRef.current;
     if (rendition && (typographyChanged || marginChanged)) {
@@ -2459,7 +2462,13 @@ export default function EpubReader({ book }: Props) {
         data-flow={effectiveFlow}
         data-direction={viewPrefs.direction}
         data-spread={viewPrefs.spread}
-        style={{ '--rr-progress': percent } as CSSProperties}
+        style={
+          {
+            '--rr-progress': percent,
+            // Keep the column at a comfortable measure at every text size.
+            '--rr-read-measure': `${Math.round(textSize * 36)}px`,
+          } as CSSProperties
+        }
         aria-label={t('reader.readerLabel', { title: displayTitle })}
       >
         {bar}

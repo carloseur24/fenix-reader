@@ -72,6 +72,11 @@ export interface AgentStep {
   proposedNotes: AgentProposedNote[];
   /** Zero-based indices of earlier steps that must finish first. */
   dependsOn: number[];
+  /**
+   * Round-trip time of this step's model call, in milliseconds. Recorded for
+   * every successful call and shown only when the reader turns timings on.
+   */
+  latencyMs?: number;
   createdAt: number;
   updatedAt: number;
   /** One actionable sentence when `status === 'error'`. */

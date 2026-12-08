@@ -67,6 +67,11 @@ export interface ChatPrefs {
   /** Last model chosen for each provider. */
   models: Partial<Record<ProviderId, string>>;
   mode: StudyMode;
+  /**
+   * Show per-step model latency (and task total) in the Ask timeline.
+   * Off by default: it is a diagnostic for tuning the harness, not reader copy.
+   */
+  showTimings: boolean;
 }
 
 export const DEFAULT_PREFS: ChatPrefs = {
@@ -75,6 +80,7 @@ export const DEFAULT_PREFS: ChatPrefs = {
   baseUrls: {},
   models: {},
   mode: 'explain',
+  showTimings: false,
 };
 
 const MODE_IDS = new Set<string>(STUDY_MODES.map((mode) => mode.id));
@@ -128,6 +134,7 @@ function sanitize(raw: unknown): ChatPrefs {
     baseUrls,
     models,
     mode: isMode(record.mode) ? record.mode : DEFAULT_PREFS.mode,
+    showTimings: record.showTimings === true,
   };
 }
 

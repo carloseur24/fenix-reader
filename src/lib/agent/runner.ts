@@ -740,6 +740,7 @@ function resetStep(step: AgentStep, now = Date.now()): void {
   step.proposedNotes = [];
   step.updatedAt = now;
   delete step.error;
+  delete step.latencyMs;
 }
 
 function resetStepAndDependents(task: AgentTask, stepId: string): boolean {
@@ -1192,6 +1193,7 @@ async function executeTask(taskId: string, runState: ActiveRun): Promise<void> {
       emit('task', task, { stepId: step.id });
 
       let modelReply: ModelReply | null = null;
+      const callStartedAt = Date.now();
       try {
         modelReply = await callModel(
           { ...prompt, signal: controller.signal },
@@ -1238,6 +1240,10 @@ async function executeTask(taskId: string, runState: ActiveRun): Promise<void> {
         continue;
       } finally {
         runState.controller = null;
+      }
+
+      if (modelReply) {
+        step.latencyMs = Math.max(1, Date.now() - callStartedAt);
       }
 
       if (!modelReply) {

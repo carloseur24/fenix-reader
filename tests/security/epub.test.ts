@@ -529,16 +529,27 @@ describe('duplicate imports across tabs', () => {
 
     const tails = new Map<string, Promise<unknown>>();
     const requests: string[] = [];
+    // Hold the first callback until both imports have requested the lock. The
+    // pre-lock `findByDigest` is only an optimisation: letting the first save
+    // finish early lets the second take that fast path and never exercise the
+    // lock, which made this test pass or fail depending on IndexedDB timing.
+    let release!: () => void;
+    const bothRequested = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const locks = {
       request<T>(name: string, callback: () => Promise<T>): Promise<T> {
         requests.push(name);
-        const previous = tails.get(name) ?? Promise.resolve();
-        const run = previous.then(callback, callback);
-        tails.set(
-          name,
-          run.catch(() => undefined),
-        );
-        return run;
+        if (requests.length === 2) release();
+        return bothRequested.then(() => {
+          const previous = tails.get(name) ?? Promise.resolve();
+          const run = previous.then(callback, callback);
+          tails.set(
+            name,
+            run.catch(() => undefined),
+          );
+          return run;
+        });
       },
     };
     const original = Object.getOwnPropertyDescriptor(navigator, 'locks');

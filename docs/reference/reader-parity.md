@@ -33,7 +33,7 @@ before writing.
 | 1 | **Top bar shell** | Back, leading slot (Contents), title/subtitle, page nav, action slot, `Aa` | done — `src/components/reader/ReaderBar.tsx` |
 | 2 | **Page navigation** | Jump input + total, prev/next, disabled states | done — `src/components/reader/ReaderPageNav.tsx` |
 | 3 | **Progress readout** | Percent; PDF derives `page / total` | done — `ReaderPageNav` |
-| 4 | **Contents trigger + drawer** | Same button, drawer, focus trap, help panel; entries are an adapter | done — `ReaderTocDrawer.tsx` + `lib/pdf/outline.ts` |
+| 4 | **Contents trigger + drawer** | Same button and drawer on both formats; on phones the trigger stays in the visible reader bar, not the settings sheet; focus trap and help panel shared; entries are an adapter | done — `ReaderTocDrawer.tsx` + `lib/pdf/outline.ts` |
 | 5 | **Swipe / keyboard rules** | Same constants, dominance rule, blocker rule, axis choice | done — `src/lib/reader/gestures.ts`; each reader owns its DOM wiring (iframe vs canvas) |
 | 6 | **Live region** | Same announcement shape (title, page, percent) | done — `ReaderLiveRegion.tsx` |
 | 7 | **Settings handoff** | Click the existing `.appearance__trigger`; never mount a second panel | done — inside `ReaderBar` |

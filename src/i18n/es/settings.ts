@@ -74,6 +74,11 @@ export const settings = {
   'settings.studyModeNote':
     'Los cuatro modos de estudio se activan con la recuperación de contexto del libro. El chat usa actualmente el mensaje Explicar y la conversación que ves.',
 
+  'settings.showTimings': 'Mostrar tiempos de respuesta',
+
+  'settings.showTimingsHint':
+    'Muestra cuánto tardó cada respuesta del modelo y el total de la tarea. Desactivado por defecto; úsalo para comparar cambios del harness.',
+
   'settings.advanced': 'Avanzado',
 
   'settings.baseUrl': 'URL base',

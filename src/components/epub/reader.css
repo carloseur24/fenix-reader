@@ -534,6 +534,19 @@ html[data-theme='night'] .rr-hl {
      page can use the full stage height. */
   .app--reader .rr-epub__viewport {
     padding-bottom: 0;
+
+    /*
+     * A centred, measured reading column instead of the whole window.
+     *
+     * `--rr-read-measure` is set from the reader's text size (about 68
+     * characters), so the line stays comfortable at every size. Because the
+     * column is capped, opening or closing the rail shifts it without
+     * stretching it — the same way the PDF keeps its page centred in the
+     * stage — and pagination is not reflowed by a rail toggle on a wide
+     * window.
+     */
+    width: min(var(--rr-read-measure, 41rem), 100%);
+    margin-inline: auto;
   }
 
   /* The viewer is absolutely positioned, so it needs the reservation too:

@@ -91,6 +91,16 @@ test('the full-height sheet keeps four tabs, one scroll and a visible composer',
   expect(composerBox!.y + composerBox!.height).toBeLessThanOrEqual(845);
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
 
+  // The sticky dock is flush with the scrollport. A padded view would leave a
+  // strip of timeline text visible under the composer while the list scrolls.
+  const viewBox = await page.locator('#study-panel-ask').boundingBox();
+  const dockBox = await page.locator('.ask__dock').boundingBox();
+  expect(viewBox).not.toBeNull();
+  expect(dockBox).not.toBeNull();
+  expect(
+    Math.abs(viewBox!.y + viewBox!.height - (dockBox!.y + dockBox!.height)),
+  ).toBeLessThanOrEqual(1);
+
   // The sheet is modal: Tab and Shift+Tab never escape it.
   await page.locator('[data-sheet-grab]').focus();
   for (let index = 0; index < 20; index += 1) {

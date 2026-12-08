@@ -697,6 +697,19 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
         <LanguagePicker />
       </div>
 
+      {/* Diagnostics ----------------------------------------------------- */}
+      <div className="chat-field">
+        <label className="chat-toggle">
+          <input
+            type="checkbox"
+            checked={prefs.showTimings}
+            onChange={(event) => apply({ showTimings: event.target.checked })}
+          />
+          <span>{t('settings.showTimings')}</span>
+        </label>
+        <p className="chat-note">{t('settings.showTimingsHint')}</p>
+      </div>
+
       {/* Base URL / advanced -------------------------------------------- */}
       <details
         key={provider.id}

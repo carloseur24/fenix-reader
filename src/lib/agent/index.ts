@@ -34,6 +34,8 @@ export {
   summarizeForStep,
 } from './json';
 
+export { formatDuration } from './format';
+
 export {
   AGENT_SKILLS,
   DEFAULT_SKILL_ID,

@@ -157,6 +157,7 @@ function normalizeStep(raw: unknown, index: number): AgentStep | null {
   }
 
   const error = text(raw.error).trim();
+  const latencyMs = finiteNumber(raw.latencyMs, NaN);
 
   return {
     id: text(raw.id).trim() || `step_${index + 1}`,
@@ -168,6 +169,7 @@ function normalizeStep(raw: unknown, index: number): AgentStep | null {
     citations,
     proposedNotes,
     dependsOn,
+    ...(Number.isFinite(latencyMs) && latencyMs > 0 ? { latencyMs } : {}),
     createdAt,
     updatedAt: finiteNumber(raw.updatedAt, createdAt),
     ...(error ? { error } : {}),
