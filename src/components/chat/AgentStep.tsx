@@ -5,6 +5,7 @@
  * step shows one sentence plus Retry.
  */
 import type { AgentStep as AgentStepModel } from '../../lib/agent';
+import { formatDuration } from '../../lib/agent';
 import { useT, type MessageKey } from '../../i18n';
 import Markdown from './Markdown';
 import { splitAnswer } from './bridge/markers';
@@ -87,6 +88,8 @@ interface Props {
   streamText?: string;
   expanded: boolean;
   onRetry: () => void;
+  /** Show the model call's round-trip time for this step. */
+  showTimings?: boolean;
 }
 
 export default function AgentStep({
@@ -96,6 +99,7 @@ export default function AgentStep({
   streamText,
   expanded,
   onRetry,
+  showTimings = false,
 }: Props) {
   const { t } = useT();
   const name = skillLabelFor(step.skill, t);
@@ -103,6 +107,7 @@ export default function AgentStep({
   const statusText = t(STATUS_KEYS[step.status]);
   const streamBody = streamText ? splitAnswer(partialAnswer(streamText)).body : '';
   const answerBody = step.answer ? splitAnswer(step.answer).body : '';
+  const latency = typeof step.latencyMs === 'number' ? formatDuration(step.latencyMs) : '';
 
   return (
     <li
@@ -116,6 +121,11 @@ export default function AgentStep({
           {name}
         </span>
         <span className="ask-step__status">{statusText}</span>
+        {showTimings && latency ? (
+          <span className="ask-step__time" title={t('ask.stepTimeTitle')}>
+            {t('ask.stepTime', { duration: latency })}
+          </span>
+        ) : null}
         <span className="ask-step__count" aria-hidden="true">
           {index + 1}/{total}
         </span>

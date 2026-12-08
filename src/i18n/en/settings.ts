@@ -65,7 +65,6 @@ export const settings = {
     'Type a model id if it is missing. Embedding, image-generation and speech models are hidden; this chat only needs text generation.',
 
   'settings.temperature': 'Temperature',
-
   'settings.temperatureHint':
     'Lower is more literal; higher is more exploratory. Anthropic is capped at 1.0 on the wire.',
 
@@ -73,6 +72,11 @@ export const settings = {
 
   'settings.studyModeNote':
     'The four study modes switch on with book-context retrieval. Chat currently uses the Explain prompt and the conversation you can see.',
+
+  'settings.showTimings': 'Show answer times',
+
+  'settings.showTimingsHint':
+    'Display how long each model answer took, plus the task total. Off by default; use it to compare harness changes.',
 
   'settings.advanced': 'Advanced',
 

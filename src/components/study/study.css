@@ -96,6 +96,13 @@
   outline-offset: calc(-1 * var(--focus-offset));
 }
 
+/* Ask ends in a sticky dock. A padded scrollport stops a `bottom: 0` sticky
+   element on the padding edge, so the padding-bottom would show a strip of
+   timeline text under the composer. The dock owns the bottom gutter instead. */
+.study-shell[data-study-view='ask'] .study-shell__view {
+  padding-bottom: 0;
+}
+
 /* --------------------------------------------------------------------------
    Four-view tablist
    -------------------------------------------------------------------------- */

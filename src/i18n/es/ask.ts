@@ -127,6 +127,14 @@ export const ask = {
 
   'ask.stepSkipped': 'Omitido',
 
+  'ask.stepTime': '{duration}',
+
+  'ask.stepTimeTitle': 'Tiempo que tardó el modelo en terminar esta respuesta',
+
+  'ask.taskTime': 'Total {duration}',
+
+  'ask.taskTimeTitle': 'Tiempo desde el inicio de la tarea hasta la respuesta final',
+
   'ask.retryStep': 'Reintentar',
 
   'ask.cancelTask': 'Cancelar',

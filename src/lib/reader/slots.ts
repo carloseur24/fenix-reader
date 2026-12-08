@@ -10,3 +10,7 @@
  * portals its controls here so the bar floats over the whole layout instead of
  * living inside the stage or the study rail. */
 export const READER_TOP_BAR_SLOT_ID = 'reader-top-bar-slot';
+
+/** Phone reader bar: the always-visible strip owned by the shell. The Contents
+ * trigger is portaled here so it does not hide behind the settings sheet. */
+export const READER_MOBILE_CONTENTS_SLOT_ID = 'reader-mobile-contents-slot';
