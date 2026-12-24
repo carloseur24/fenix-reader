@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Adaptive launcher icon: brand navy background plus the fenix bird drawn in
+    the 66dp safe circle. The raster foreground is generated from
+    public/brand/fenixReader-isotipo-dark.png by the asset step documented in
+    docs/android/build.md.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
