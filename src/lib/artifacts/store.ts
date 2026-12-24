@@ -51,10 +51,13 @@ function normalizeBookmark(raw: unknown): Bookmark | null {
   if (typeof raw.createdAt !== 'number' || !Number.isFinite(raw.createdAt)) return null;
 
   const page = pageNumber(raw.page);
+  const cfiRange =
+    typeof raw.cfiRange === 'string' && raw.cfiRange.trim() ? raw.cfiRange.trim() : '';
   return {
     id: raw.id,
     bookId: raw.bookId,
     cfi: typeof raw.cfi === 'string' ? raw.cfi : '',
+    ...(cfiRange ? { cfiRange } : {}),
     ...(page !== null ? { page } : {}),
     chapterLabel: typeof raw.chapterLabel === 'string' ? raw.chapterLabel : '',
     excerpt: typeof raw.excerpt === 'string' ? raw.excerpt : '',
@@ -199,6 +202,8 @@ export interface BookmarkDraft {
   bookId: string;
   /** Required by the contract. PDFs pass ''. */
   cfi?: string;
+  /** Selected word/section range; omitted for point/page bookmarks. */
+  cfiRange?: string;
   page?: number;
   chapterLabel: string;
   excerpt: string;
@@ -207,10 +212,13 @@ export interface BookmarkDraft {
 /** Build (but do not write) a bookmark with a fresh id and timestamp. */
 export function makeBookmark(draft: BookmarkDraft): Bookmark {
   const page = pageNumber(draft.page);
+  const cfiRange =
+    typeof draft.cfiRange === 'string' && draft.cfiRange.trim() ? draft.cfiRange.trim() : '';
   return {
     id: newId('bm'),
     bookId: draft.bookId,
     cfi: draft.cfi ?? '',
+    ...(cfiRange ? { cfiRange } : {}),
     ...(page !== null ? { page } : {}),
     chapterLabel: draft.chapterLabel,
     excerpt: draft.excerpt,
