@@ -4,7 +4,10 @@ import {
   ACCEPTED_FILE_TYPES,
   IngestError,
   ingestFile,
+  isIngestCancelled,
   isSupportedFile,
+  type ConflictDecision,
+  type ImportConflict,
   type ImportResult,
   type IngestPhase,
 } from '../../lib/epub/ingest';
@@ -12,19 +15,48 @@ import {
   deleteBookCascade,
   describeError,
   listShelf,
+  readMarkdownSourceForEdit,
   withTimeout,
   type ShelfEntry,
 } from '../../lib/storage';
 import { loadEpubEngine } from '../../lib/epub/engine';
 import type { BookRecord } from '../../lib/contracts';
+import type { WebImportResult } from '../../lib/web/build';
+import type { CleanArticleResult } from '../../lib/web/clean';
 import { useT, type MessageKey } from '../../i18n';
+import {
+  COMPARE_MAX_BOOKS,
+  COMPARE_MIN_BOOKS,
+  COMPARE_QUERY_PARAM,
+} from '../../lib/compare/types';
+import {
+  SHARE_ERROR_KEYS,
+  SHARE_MAX_FILES,
+  clearShareParams,
+  parseShareLaunch,
+  takeSharedFiles,
+} from '../../lib/android/share';
+import { hasLaunchQueue, listenForLaunchedFiles } from '../../lib/android/launch-queue';
+import {
+  TWA_UPGRADE_PARAM,
+  clearUpgradeParam,
+  markTwaDocument,
+} from '../../lib/android/twa';
+import { EntitlementProvider } from '../../lib/auth/entitlement';
+import { isPlayBillingAvailable } from '../../lib/billing';
+import { PLAN_BY_ID, type PlanId } from '../../lib/plans/catalog';
 import { setRailBooks } from '../chrome/rail-store';
+import UpgradeSheet from '../billing/UpgradeSheet';
 import BookCard from './BookCard';
+import ComparePicker from './ComparePicker';
 import ContinueHero from './ContinueHero';
 import CoverStudio from './CoverStudio';
 import EmptyShelf from './EmptyShelf';
+import ImportConflictDialog from './ImportConflictDialog';
 import StoragePanel from './StoragePanel';
-import { formatBytes } from './format';
+import WebImportDialog from '../web/WebImportDialog';
+import TranslationStudio from '../translation/TranslationStudio';
+import { formatBytes, readUrl } from './format';
 import './library.css';
 
 type NoticeKind = 'ok' | 'info' | 'error';
@@ -52,6 +84,22 @@ const PHASE_KEY: Record<IngestPhase, MessageKey> = {
 const LOAD_TIMEOUT_MS = 8_000;
 const NOTICE_TTL_MS = 7_000;
 
+type ShareStatus = 'idle' | 'reading' | 'pending' | 'error';
+
+/**
+ * The share prompt is driven by query parameters. Once the bytes are in
+ * memory, remove them so a reload does not resurrect an old share and the TWA
+ * back stack does not gain a duplicate shelf entry.
+ */
+function clearShareUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.history.replaceState(null, '', clearShareParams(window.location.href));
+  } catch {
+    // A sandboxed frame may refuse history writes; the prompt still works.
+  }
+}
+
 function dragHasFiles(event: ReactDragEvent<HTMLElement>): boolean {
   const types = event.dataTransfer?.types;
   return types ? Array.from(types).includes('Files') : false;
@@ -61,20 +109,48 @@ export default function Library() {
   const { t } = useT();
   const [shelf, setShelf] = useState<ShelfEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [editableMarkdown, setEditableMarkdown] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
   const [reloadToken, setReloadToken] = useState(0);
   const [storageToken, setStorageToken] = useState(0);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [importJob, setImportJob] = useState<ImportJob | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ShelfEntry | null>(null);
   const [coverTarget, setCoverTarget] = useState<ShelfEntry | null>(null);
+  const [translateTarget, setTranslateTarget] = useState<ShelfEntry | null>(null);
+  const [conflict, setConflict] = useState<ImportConflict | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [webOpen, setWebOpen] = useState(false);
+  const [webBusy, setWebBusy] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  /** Book ids in pick order; the first becomes the primary reader pane. */
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+
+  /* Android handoff: files waiting behind the import prompt. They are never
+     imported on arrival. */
+  const [sharedFiles, setSharedFiles] = useState<File[]>([]);
+  const [shareSource, setShareSource] = useState<'share' | 'open' | null>(null);
+  const [shareStatus, setShareStatus] = useState<ShareStatus>('idle');
+  const [fileHandling, setFileHandling] = useState<boolean>(() => hasLaunchQueue());
+  /** The web landing's paid CTAs link to /library?upgrade=…; in the TWA this
+      becomes a policy notice instead of any purchase surface. */
+  const [twaBilling, setTwaBilling] = useState(false);
+  /** The paid plan that opened the billing sheet. */
+  const [upgradePlan, setUpgradePlan] = useState<PlanId | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const compareButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dragDepth = useRef(0);
   const importLock = useRef(false);
   const noticeSeq = useRef(0);
+  const conflictResolve = useRef<((decision: ConflictDecision) => void) | null>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
+  /** The cache-backed share prompt is bootstrapped once per page load. */
+  const shareBootstrap = useRef(false);
 
   const pushNotice = useCallback((kind: NoticeKind, text: string) => {
     noticeSeq.current += 1;
@@ -84,6 +160,16 @@ export default function Library() {
 
   const dismissNotice = useCallback((id: number) => {
     setNotices((previous) => previous.filter((notice) => notice.id !== id));
+  }, []);
+
+  const closeUpgrade = useCallback(() => {
+    setUpgradePlan(null);
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.replaceState(null, '', clearUpgradeParam(window.location.href));
+    } catch {
+      // The sheet is already closed; a refused history write is harmless.
+    }
   }, []);
 
   /* ---------------------------------------------------------------- */
@@ -133,9 +219,88 @@ export default function Library() {
     setRailBooks(shelf.map(({ book }) => ({ id: book.id, title: book.title })));
   }, [shelf]);
 
+  /**
+   * "Edit Markdown" is offered only when the original source is actually
+   * recoverable. Doing that check once per Markdown card here keeps the
+   * BookCard render synchronous and avoids opening the same archive twice.
+   */
+  useEffect(() => {
+    if (!shelf || shelf.length === 0) {
+      setEditableMarkdown(new Set<string>());
+      return;
+    }
+
+    // Web imports keep `source.md` for provenance but are read-only; only
+    // native Markdown books (`sourceFormat === 'md'`) are editable.
+    const markdown = shelf.filter((entry) => entry.book.sourceFormat === 'md');
+    if (markdown.length === 0) {
+      setEditableMarkdown(new Set<string>());
+      return;
+    }
+
+    let alive = true;
+    void Promise.all(
+      markdown.map(async (entry) => {
+        try {
+          const source = await withTimeout(
+            readMarkdownSourceForEdit(entry.book),
+            15000,
+            'editor.loadTimeout',
+          );
+          return source !== null ? entry.book.id : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((ids) => {
+      if (!alive) return;
+      setEditableMarkdown(new Set(ids.filter((id): id is string => Boolean(id))));
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [shelf]);
+
   /* ---------------------------------------------------------------- */
   /* Import                                                            */
   /* ---------------------------------------------------------------- */
+
+  /**
+   * The promise `ingestFile` awaits while the modal is open.
+   *
+   * Exactly one conflict can be pending: imports run in one sequential loop and
+   * the dialog is modal. Keeping the resolver in a ref means a decision can be
+   * settled without putting a side effect inside a state updater.
+   */
+  const requestConflict = useCallback(
+    (next: ImportConflict) =>
+      new Promise<ConflictDecision>((resolve) => {
+        conflictResolve.current = resolve;
+        setConflict(next);
+      }),
+    [],
+  );
+
+  const settleConflict = useCallback((decision: ConflictDecision) => {
+    const resolve = conflictResolve.current;
+    // A stale Escape/backdrop from the previous dialog must not answer the
+    // next one; only a pending import can be settled.
+    if (!resolve) return;
+    conflictResolve.current = null;
+    setConflict(null);
+    resolve(decision);
+  }, []);
+
+  // A shelf unmounted mid-decision would otherwise leave the import loop (and
+  // `importLock`) waiting forever. Resolve the safe answer instead.
+  useEffect(
+    () => () => {
+      conflictResolve.current?.('cancel');
+      conflictResolve.current = null;
+    },
+    [],
+  );
 
   const importFiles = useCallback(
     async (incoming: File[]) => {
@@ -160,19 +325,31 @@ export default function Library() {
       importLock.current = true;
       const added: ImportResult[] = [];
       const failures: string[] = [];
+      const cancelled: string[] = [];
 
       try {
         for (let index = 0; index < files.length; index += 1) {
           const file = files[index];
-          setImportJob({ done: index, total: files.length, name: file.name, phase: 'reading' });
+          const onPhase = (phase: IngestPhase) =>
+            setImportJob({ done: index, total: files.length, name: file.name, phase });
+
+          setImportJob({
+            done: index,
+            total: files.length,
+            name: file.name,
+            phase: 'reading',
+          });
+
           try {
             added.push(
-              await ingestFile(file, {
-                onPhase: (phase) =>
-                  setImportJob({ done: index, total: files.length, name: file.name, phase }),
-              }),
+              await ingestFile(file, { onPhase, onConflict: requestConflict }),
             );
           } catch (error) {
+            // A dismissed dialog is a decision, not a failure: no error toast.
+            if (isIngestCancelled(error)) {
+              cancelled.push(file.name);
+              continue;
+            }
             const reason = describeError(error) as MessageKey;
             const vars = error instanceof IngestError ? error.vars : undefined;
             failures.push(`${file.name} — ${t(reason, vars)}`);
@@ -181,6 +358,12 @@ export default function Library() {
       } finally {
         importLock.current = false;
         setImportJob(null);
+        // Defensive: if the loop is unwinding while the dialog is up, release
+        // the awaited import instead of leaving it pending.
+        const pending = conflictResolve.current;
+        conflictResolve.current = null;
+        setConflict(null);
+        pending?.('cancel');
       }
 
       for (const result of added) {
@@ -188,18 +371,30 @@ export default function Library() {
           pushNotice('info', t('shelf.duplicate', { title: result.book.title }));
           continue;
         }
-        const chapters = result.chapterCount
-          ? t('shelf.addedChapters', {
-              count: result.chapterCount,
-              chapters: t(
-                result.chapterCount === 1 ? 'shelf.chapterSingular' : 'shelf.chapterPlural',
-              ),
-            })
-          : '';
-        pushNotice('ok', t('shelf.added', { title: result.book.title, chapters }));
+
+        if (result.resolution === 'replace') {
+          pushNotice('ok', t('shelf.replaced', { title: result.book.title }));
+        } else if (result.resolution === 'rename') {
+          pushNotice('ok', t('shelf.renamed', { title: result.book.title }));
+        } else {
+          const chapters = result.chapterCount
+            ? t('shelf.addedChapters', {
+                count: result.chapterCount,
+                chapters: t(
+                  result.chapterCount === 1 ? 'shelf.chapterSingular' : 'shelf.chapterPlural',
+                ),
+              })
+            : '';
+          pushNotice('ok', t('shelf.added', { title: result.book.title, chapters }));
+        }
+
         for (const warning of result.warnings) {
           pushNotice('info', `${result.book.title}: ${t(warning)}`);
         }
+      }
+
+      for (const name of cancelled) {
+        pushNotice('info', t('shelf.importCancelled', { name }));
       }
 
       for (const failure of failures.slice(0, 3)) {
@@ -214,12 +409,190 @@ export default function Library() {
         setStorageToken((token) => token + 1);
       }
     },
-    [pushNotice, t],
+    [pushNotice, requestConflict, t],
   );
+
+  /* ---------------------------------------------------------------- */
+  /* Android share/open handoff                                       */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * "Open with" arrives through `window.launchQueue`. Chrome queues the launch
+   * until this consumer exists, so a cold start on `/library` still gets it.
+   * Registration is separate from the share-target query read: the two paths
+   * must not disable each other.
+   */
+  useEffect(() => {
+    const supported = listenForLaunchedFiles(
+      (files) => {
+        const usable = files.filter(isSupportedFile);
+        const skipped = files.length - usable.length;
+        if (skipped > 0) {
+          pushNotice(
+            'error',
+            tRef.current('shelf.importSkipped', {
+              count: skipped,
+              files: tRef.current(
+                skipped === 1 ? 'shelf.fileSingular' : 'shelf.filePlural',
+              ),
+            }),
+          );
+        }
+        if (usable.length === 0) return;
+        setSharedFiles(usable.slice(0, SHARE_MAX_FILES));
+        setShareSource('open');
+        setShareStatus('pending');
+      },
+      () => {
+        setShareStatus('error');
+        pushNotice('error', tRef.current('shelf.shareUnreadable'));
+      },
+    );
+
+    setFileHandling(supported);
+  }, [pushNotice]);
+
+  /**
+   * Paid-CTA entry point: `/library?upgrade=llama|fenix` opens the billing
+   * sheet on the web. In the TWA the same URL must not expose a manual payment
+   * link; Play Billing may open only when its flag and product ids are present,
+   * otherwise the reader sees the link-free policy notice.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const twa = markTwaDocument();
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get(TWA_UPGRADE_PARAM);
+    if (!requested) return;
+
+    const plan = PLAN_BY_ID[requested as PlanId];
+    if (!plan || plan.cta.kind !== 'paid') return;
+
+    if (twa && !isPlayBillingAvailable()) {
+      setTwaBilling(true);
+      try {
+        window.history.replaceState(null, '', clearUpgradeParam(window.location.href));
+      } catch {
+        // The notice is already on screen; a refused history write is harmless.
+      }
+      return;
+    }
+
+    setUpgradePlan(plan.id);
+
+    if (twa) {
+      // Play owns the purchase; drop the web intent so a reload cannot reopen
+      // a stale checkout.
+      try {
+        window.history.replaceState(null, '', clearUpgradeParam(window.location.href));
+      } catch {
+        // A sandboxed frame may refuse history writes; the sheet still works.
+      }
+    }
+  }, []);
+
+  /**
+   * A Web Share Target POST was answered with `303 /library?shared=<keys>`.
+   * Read the cached bytes once, then strip the parameters and wait for the
+   * reader to choose Import. No file is imported here.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined' || shareBootstrap.current) return;
+    shareBootstrap.current = true;
+
+    const launch = parseShareLaunch(window.location.search);
+    if (launch.error) {
+      setShareStatus('error');
+      pushNotice('error', tRef.current(SHARE_ERROR_KEYS[launch.error]));
+      clearShareUrl();
+    }
+    if (launch.skipped > 0) {
+      pushNotice('info', tRef.current('shelf.shareSomeSkipped'));
+    }
+    if (launch.ids.length === 0) return;
+
+    setShareStatus('reading');
+    void takeSharedFiles(launch.ids)
+      .then(({ files, missing }) => {
+        clearShareUrl();
+        if (missing > 0) {
+          pushNotice(
+            'info',
+            tRef.current(
+              files.length > 0 ? 'shelf.shareMissingSome' : 'shelf.shareExpired',
+            ),
+          );
+        }
+        if (files.length === 0) {
+          setShareStatus('error');
+          return;
+        }
+        setSharedFiles(files);
+        setShareSource('share');
+        setShareStatus('pending');
+      })
+      .catch(() => {
+        clearShareUrl();
+        setShareStatus('error');
+        pushNotice('error', tRef.current('shelf.shareUnreadable'));
+      });
+  }, [pushNotice]);
+
+  const acceptShared = useCallback(() => {
+    if (sharedFiles.length === 0) return;
+    const files = sharedFiles;
+    setSharedFiles([]);
+    setShareSource(null);
+    setShareStatus('idle');
+    void importFiles(files);
+  }, [importFiles, sharedFiles]);
+
+  const dismissShared = useCallback(() => {
+    if (sharedFiles.length === 0) return;
+    setSharedFiles([]);
+    setShareSource(null);
+    setShareStatus('idle');
+    pushNotice('info', t('shelf.shareDismissed'));
+  }, [pushNotice, sharedFiles, t]);
 
   const openPicker = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
+
+  const openWebImport = useCallback(() => setWebOpen(true), []);
+
+  const closeWebImport = useCallback(() => setWebOpen(false), []);
+
+  /**
+   * A URL import is a normal shelf import: the same conflict decision, the same
+   * notices, the same reload. The only extra note is the honest AI fallback.
+   */
+  const handleWebImported = useCallback(
+    (result: WebImportResult, cleanup: CleanArticleResult | null) => {
+      setReloadToken((token) => token + 1);
+      setStorageToken((token) => token + 1);
+
+      if (result.duplicate) {
+        pushNotice('info', t('shelf.duplicate', { title: result.book.title }));
+      } else if (result.resolution === 'replace') {
+        pushNotice('ok', t('shelf.replaced', { title: result.book.title }));
+      } else if (result.resolution === 'rename') {
+        pushNotice('ok', t('shelf.renamed', { title: result.book.title }));
+      } else {
+        pushNotice('ok', t('web.imported', { title: result.book.title }));
+      }
+
+      for (const warning of result.warnings) {
+        pushNotice('info', `${result.book.title}: ${t(warning)}`);
+      }
+
+      if (cleanup && !cleanup.usedAi && cleanup.fallbackReason) {
+        pushNotice('info', t('web.errorAi'));
+      }
+    },
+    [pushNotice, t],
+  );
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const list = event.target.files;
@@ -398,6 +771,139 @@ export default function Library() {
   }, [coverTarget]);
 
   /* ---------------------------------------------------------------- */
+  /* Translation studio                                                */
+  /* ---------------------------------------------------------------- */
+
+  const openTranslationStudio = useCallback((entry: ShelfEntry) => {
+    setTranslateTarget(entry);
+  }, []);
+
+  const closeTranslationStudio = useCallback(() => {
+    const bookId = translateTarget?.book.id ?? null;
+    setTranslateTarget(null);
+    if (!bookId) return;
+
+    // The derived book may have just appeared; focusing the card action again
+    // keeps the keyboard path stable after the top layer closes.
+    window.requestAnimationFrame(() => {
+      const card = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-book-id]'),
+      ).find((element) => element.dataset.bookId === bookId);
+      card?.querySelector<HTMLElement>('.lib-card__menu-trigger')?.focus();
+    });
+  }, [translateTarget]);
+
+  const handleTranslatedBook = useCallback(() => {
+    // The studio has already told the reader the book is ready; the shelf just
+    // needs to repaint with the new row.
+    setReloadToken((token) => token + 1);
+    setStorageToken((token) => token + 1);
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* Compare selection                                                 */
+  /* ---------------------------------------------------------------- */
+
+  /** Selected entries in pick order, resolved against the current shelf. */
+  const compareEntries = useMemo(() => {
+    if (!shelf) return [];
+    const byId = new Map(shelf.map((entry) => [entry.book.id, entry]));
+    return compareIds.flatMap((id) => {
+      const entry = byId.get(id);
+      return entry ? [entry] : [];
+    });
+  }, [compareIds, shelf]);
+
+  // A delete, replace or reload can remove a selected book. Drop it instead of
+  // opening a compare URL that names a book the shelf no longer has.
+  useEffect(() => {
+    if (!shelf) return;
+    const live = new Set(shelf.map((entry) => entry.book.id));
+    setCompareIds((previous) => {
+      const next = previous.filter((id) => live.has(id));
+      return next.length === previous.length ? previous : next;
+    });
+  }, [shelf]);
+
+  const closeCompare = useCallback(() => {
+    setCompareMode(false);
+    setCompareIds([]);
+    // The card buttons became links again; return the keyboard user to the
+    // action that started the mode instead of dropping focus on the body.
+    window.requestAnimationFrame(() => compareButtonRef.current?.focus());
+  }, []);
+
+  const focusComparePicker = useCallback(() => {
+    // The picker is sticky but it may be above the card the user acted on.
+    // Focusing it (tabIndex -1) scrolls it into view and reads the count.
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>('[data-compare-picker]')
+        ?.focus();
+    });
+  }, []);
+
+  const startCompareMode = useCallback(() => {
+    setCompareIds([]);
+    setCompareMode(true);
+    focusComparePicker();
+  }, [focusComparePicker]);
+
+  const toggleCompareBook = useCallback(
+    (entry: ShelfEntry) => {
+      const id = entry.book.id;
+
+      if (compareIds.includes(id)) {
+        setCompareIds(compareIds.filter((value) => value !== id));
+        return;
+      }
+      if (compareIds.length >= COMPARE_MAX_BOOKS) {
+        pushNotice('info', t('shelf.compareLimit'));
+        return;
+      }
+      setCompareIds([...compareIds, id]);
+    },
+    [compareIds, pushNotice, t],
+  );
+
+  /** The card action seeds a comparison with that book as the primary pane. */
+  const addBookToCompare = useCallback(
+    (entry: ShelfEntry) => {
+      setCompareIds([entry.book.id]);
+      setCompareMode(true);
+      focusComparePicker();
+    },
+    [focusComparePicker],
+  );
+
+  const openCompare = useCallback(() => {
+    if (compareEntries.length < COMPARE_MIN_BOOKS) return;
+
+    const [first, ...rest] = compareEntries;
+    const companions = rest
+      .map((entry) => encodeURIComponent(entry.book.id))
+      .join(',');
+    window.location.assign(
+      `${readUrl(first.book.id)}?${COMPARE_QUERY_PARAM}=${companions}`,
+    );
+  }, [compareEntries]);
+
+  // Escape leaves the mode without touching the shelf. A native dialog open on
+  // top owns its own Escape, so the picker does not close behind it.
+  useEffect(() => {
+    if (!compareMode) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return;
+      closeCompare();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [closeCompare, compareMode]);
+
+  /* ---------------------------------------------------------------- */
   /* Transient notices                                                 */
   /* ---------------------------------------------------------------- */
 
@@ -460,6 +966,9 @@ export default function Library() {
   return (
     <div
       className="lib"
+      data-compare-mode={compareMode ? 'true' : undefined}
+      data-share-status={shareStatus}
+      data-file-handling={fileHandling ? 'true' : undefined}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -470,21 +979,150 @@ export default function Library() {
           <h1 className="page-title">{t('shelf.title')}</h1>
           <p className="lib__count muted">{summary}</p>
         </div>
-        {/* The empty state owns the "choose files" call to action; a second
-            "add books" button in the header would just be a duplicate. */}
-        {shelf && shelf.length > 0 ? (
-          <div className="lib__actions">
+        {/* The empty state owns the "choose files" call to action. The URL
+            import is always available, including on an empty shelf. */}
+        <div className="lib__actions">
+          {shelf && shelf.length === 1 ? (
+            <span id="lib-compare-needs-two" className="visually-hidden">
+              {t('shelf.compareNeedsTwo')}
+            </span>
+          ) : null}
+          {shelf && shelf.length > 0 && !compareMode ? (
+            <button
+              type="button"
+              className="lib-btn"
+              onClick={startCompareMode}
+              ref={compareButtonRef}
+              disabled={
+                shelf.length < COMPARE_MIN_BOOKS || importJob !== null || webBusy
+              }
+              aria-describedby={
+                shelf.length < COMPARE_MIN_BOOKS ? 'lib-compare-needs-two' : undefined
+              }
+              title={
+                shelf.length < COMPARE_MIN_BOOKS
+                  ? t('shelf.compareNeedsTwo')
+                  : undefined
+              }
+              data-compare-start=""
+            >
+              {t('shelf.compare')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="lib-btn"
+            onClick={openWebImport}
+            disabled={compareMode || importJob !== null || webBusy}
+          >
+            {t('web.importFromUrl')}
+          </button>
+          {shelf && shelf.length > 0 ? (
             <button
               type="button"
               className="lib-btn lib-btn--primary"
               onClick={openPicker}
-              disabled={importJob !== null}
+              disabled={compareMode || importJob !== null || webBusy}
             >
               {importJob ? t('shelf.importing') : t('shelf.addBooks')}
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </header>
+
+      {shareStatus === 'reading' ? (
+        <p className="lib-import" role="status" data-share-reading="">
+          {t('shelf.shareReading')}
+        </p>
+      ) : null}
+
+      {sharedFiles.length > 0 ? (
+        <section
+          className="lib-share"
+          aria-labelledby="lib-share-title"
+          data-share-prompt="pending"
+          data-share-source={shareSource ?? 'share'}
+          data-share-count={sharedFiles.length}
+        >
+          <div className="lib-share__head">
+            <p className="smallcaps">
+              {shareSource === 'open' ? t('shelf.openKicker') : t('shelf.shareKicker')}
+            </p>
+            <h2 className="lib-share__title" id="lib-share-title">
+              {sharedFiles.length === 1
+                ? t('shelf.sharePromptTitle')
+                : t('shelf.sharePromptTitleMany', { count: sharedFiles.length })}
+            </h2>
+          </div>
+          <p className="lib-share__body">{t('shelf.sharePromptBody')}</p>
+          <ul className="lib-share__files">
+            {sharedFiles.map((file, index) => (
+              <li
+                key={`${file.name}-${file.size}-${index}`}
+                className="lib-share__file"
+                data-share-file={file.name}
+              >
+                <span className="lib-share__name">{file.name}</span>
+                <span className="lib-share__size muted">{formatBytes(file.size)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="lib-share__actions">
+            <button
+              type="button"
+              className="lib-btn lib-btn--primary"
+              onClick={acceptShared}
+              disabled={importJob !== null || webBusy}
+              data-share-accept=""
+            >
+              {sharedFiles.length === 1
+                ? t('shelf.sharePromptImport')
+                : t('shelf.sharePromptImportMany', { count: sharedFiles.length })}
+            </button>
+            <button
+              type="button"
+              className="lib-btn"
+              onClick={dismissShared}
+              disabled={importJob !== null}
+              data-share-dismiss=""
+            >
+              {t('shelf.sharePromptDismiss')}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {twaBilling ? (
+        <section
+          className="lib-share lib-share--policy"
+          role="note"
+          aria-labelledby="lib-twa-billing-title"
+          data-twa-billing-notice=""
+        >
+          <div className="lib-share__head">
+            <p className="smallcaps">{t('shelf.twaBillingKicker')}</p>
+            <h2 className="lib-share__title" id="lib-twa-billing-title">
+              {t('shelf.twaBillingTitle')}
+            </h2>
+          </div>
+          <p className="lib-share__body">{t('shelf.twaBillingBody')}</p>
+        </section>
+      ) : null}
+
+      {upgradePlan ? (
+        <EntitlementProvider>
+          <UpgradeSheet initialPlan={upgradePlan} onClose={closeUpgrade} />
+        </EntitlementProvider>
+      ) : null}
+
+      {compareMode ? (
+        <ComparePicker
+          entries={compareEntries}
+          onRemove={toggleCompareBook}
+          onStart={openCompare}
+          onCancel={closeCompare}
+        />
+      ) : null}
 
       <input
         ref={fileInputRef}
@@ -549,7 +1187,7 @@ export default function Library() {
         <EmptyShelf onPick={openPicker} busy={importJob !== null} />
       ) : (
         <>
-          {hero ? (
+          {hero && !compareMode ? (
             <ContinueHero entry={hero} onDelete={setPendingDelete} onEditCover={openCoverStudio} />
           ) : null}
 
@@ -571,8 +1209,19 @@ export default function Library() {
                 <li key={entry.book.id}>
                   <BookCard
                     entry={entry}
+                    canEditMarkdown={editableMarkdown.has(entry.book.id)}
                     onDelete={setPendingDelete}
                     onEditCover={openCoverStudio}
+                    compareMode={compareMode}
+                    compareIndex={
+                      compareEntries.findIndex(
+                        (selected) => selected.book.id === entry.book.id,
+                      ) + 1
+                    }
+                    canCompare={shelf.length >= COMPARE_MIN_BOOKS}
+                    onToggleCompare={toggleCompareBook}
+                    onCompare={addBookToCompare}
+                    onTranslate={openTranslationStudio}
                   />
                 </li>
               ))}
@@ -584,6 +1233,23 @@ export default function Library() {
       <StoragePanel bookCount={shelf?.length ?? 0} refreshToken={storageToken} />
 
       <CoverStudio entry={coverTarget} onClose={closeCoverStudio} onSaved={saveCover} />
+
+      <TranslationStudio
+        open={translateTarget !== null}
+        bookId={translateTarget?.book.id ?? ''}
+        onClose={closeTranslationStudio}
+        onTranslatedBook={handleTranslatedBook}
+      />
+
+      <ImportConflictDialog conflict={conflict} onChoose={settleConflict} />
+
+      <WebImportDialog
+        open={webOpen}
+        onClose={closeWebImport}
+        onConflict={requestConflict}
+        onImported={handleWebImported}
+        onBusyChange={setWebBusy}
+      />
 
       {dragActive ? (
         <div className="lib-drop" aria-hidden="true">
