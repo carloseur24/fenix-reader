@@ -48,7 +48,7 @@ function expectSecurityHeaders(headers: Record<string, string>, label: string): 
   expect(headers['x-content-type-options'], `${label}: X-Content-Type-Options`).toBe('nosniff');
   expect(headers['referrer-policy'], `${label}: Referrer-Policy`).toBe('no-referrer');
   expect(headers['permissions-policy'], `${label}: Permissions-Policy`).toBe(
-    'microphone=(self), camera=(), geolocation=(), payment=()',
+    'microphone=(self), camera=(), geolocation=(), payment=(self)',
   );
   expect(headers['cross-origin-opener-policy'], `${label}: COOP`).toBe('same-origin');
   expect(headers['cross-origin-resource-policy'], `${label}: CORP`).toBe('same-origin');
@@ -120,7 +120,8 @@ async function expectNoCspViolations(page: Page, watch: CspWatch, label: string)
  * work and still opens the real rendition iframe from a real book.
  */
 async function seedEpub(page: Page, bookId: string): Promise<void> {
-  await page.goto('/?e2e=1');
+  // The shelf (and its books store) lives at /library; `/` is the landing page.
+  await page.goto('/library?e2e=1');
   await expect(page.locator('.app')).toBeVisible();
 
   const bytes = Array.from(readFileSync(BOOK));
