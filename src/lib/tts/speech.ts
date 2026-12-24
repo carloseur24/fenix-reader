@@ -12,16 +12,36 @@
  *  - on `visibilitychange` back to visible, a playing session resumes — Chrome
  *    pauses synthesis in a background tab after roughly 15 seconds;
  *  - `rr:tts-state` is dispatched on the window so the music player can duck
- *    while a passage is being spoken, without importing this module.
+ *    while a passage is being spoken, without importing this module;
+ *  - `onboundary` word timing is optional (engines disagree), so every part
+ *    first reports itself as one sentence-sized boundary. A word event only
+ *    refines that fallback; a browser with no timing still shows the sentence.
  *
- * No browser API runs at module scope: the class is only constructed inside an
- * effect, and every browser access is guarded.
+ * No browser API runs at module scope: the class is only constructed by the
+ * shared controller (or a test), and every browser access is guarded.
  */
 import type { MessageKey } from '../../i18n';
 import { toSpeechParts } from './sentences';
 import { speechLanguage, speechSupported } from './voices';
 
+export { MAX_SPEECH_PARTS } from './sentences';
+
 export type SpeechStatus = 'idle' | 'playing' | 'paused' | 'ended';
+
+/**
+ * A word (or whole sentence) inside one spoken part.
+ *
+ * `partIndex` is 0-based so callers can index the same array the queue speaks.
+ * `charIndex` and `charLength` are offsets into that part's `sentence` text.
+ * The fallback boundary has `word: ''` and covers the whole sentence.
+ */
+export interface SpeechBoundary {
+  partIndex: number;
+  charIndex: number;
+  charLength: number;
+  word: string;
+  sentence: string;
+}
 
 export interface SpeechSnapshot {
   status: SpeechStatus;
@@ -35,16 +55,48 @@ export interface SpeechSnapshot {
 export interface SpeechReaderOptions {
   /** BCP-47 tag used when no explicit voice is picked. */
   language?: string;
+  /** Initial rate; the controller restores the saved setting. */
+  rate?: number;
+  /** Initial voice; the controller restores the saved setting. */
+  voice?: SpeechSynthesisVoice | null;
+  /**
+   * Dispatch `rr:tts-state` from the reader (default true). The controller
+   * turns this off because it publishes a richer snapshot itself.
+   */
+  announceState?: boolean;
   onUpdate?: (snapshot: SpeechSnapshot) => void;
+  onBoundary?: (boundary: SpeechBoundary) => void;
 }
 
 export const MIN_SPEECH_RATE = 0.8;
 export const MAX_SPEECH_RATE = 1.5;
+/** Word-timing events above this rate are decorative and dropped. */
+export const MAX_BOUNDARY_EVENTS_PER_SECOND = 500;
 export const TTS_STATE_EVENT = 'rr:tts-state';
 
-function clampRate(rate: number): number {
+export function clampSpeechRate(rate: number): number {
   if (!Number.isFinite(rate)) return 1;
   return Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, rate));
+}
+
+/** The word under (or immediately after) `index`; null when there is none. */
+function wordBoundsAt(
+  text: string,
+  index: number,
+): { start: number; length: number } | null {
+  if (text.length === 0) return null;
+
+  let at = Math.min(Math.max(index, 0), text.length - 1);
+  while (at < text.length && !/[\p{L}\p{N}\p{M}]/u.test(text[at])) at += 1;
+  if (at >= text.length) return null;
+
+  let start = at;
+  while (start > 0 && /[\p{L}\p{N}\p{M}'’-]/u.test(text[start - 1])) start -= 1;
+
+  let end = at + 1;
+  while (end < text.length && /[\p{L}\p{N}\p{M}'’-]/u.test(text[end])) end += 1;
+
+  return { start, length: end - start };
 }
 
 function describeSpeechError(code: string): MessageKey {
@@ -73,9 +125,11 @@ function describeSpeechError(code: string): MessageKey {
 }
 
 export class SpeechReader {
-  private readonly language: string;
+  private language: string;
   private onUpdate?: (snapshot: SpeechSnapshot) => void;
+  private onBoundary?: (boundary: SpeechBoundary) => void;
   private readonly supported: boolean;
+  private readonly announceState: boolean;
   private readonly onVisibility = () => this.handleVisibility();
 
   private parts: string[] = [];
@@ -89,10 +143,18 @@ export class SpeechReader {
   private activity = false;
   private disposed = false;
   private restartTimer = 0;
+  /** Last word offset emitted for the current part; -1 before the first word. */
+  private lastWordIndex = -1;
+  private boundaryWindowStart = 0;
+  private boundaryCount = 0;
 
   constructor(options: SpeechReaderOptions = {}) {
     this.language = options.language || speechLanguage();
     this.onUpdate = options.onUpdate;
+    this.onBoundary = options.onBoundary;
+    this.rate = clampSpeechRate(options.rate ?? 1);
+    this.voice = options.voice ?? null;
+    this.announceState = options.announceState ?? true;
     this.supported = speechSupported();
 
     if (this.supported && typeof document !== 'undefined') {
@@ -123,15 +185,32 @@ export class SpeechReader {
   }
 
   setRate(rate: number): void {
-    const next = clampRate(rate);
+    const next = clampSpeechRate(rate);
     if (next === this.rate) return;
     this.rate = next;
     if (this.status === 'playing') this.restartPart();
   }
 
+  getRate(): number {
+    return this.rate;
+  }
+
   setVoice(voice: SpeechSynthesisVoice | null): void {
     if (voice === this.voice) return;
     this.voice = voice;
+    if (this.status === 'playing') this.restartPart();
+  }
+
+  getVoice(): SpeechSynthesisVoice | null {
+    return this.voice;
+  }
+
+  /** Change the segmentation locale; the next `setText` rebuilds the queue. */
+  setLanguage(language: string): void {
+    if (typeof language !== 'string' || !language.trim()) return;
+    const next = language.trim();
+    if (next === this.language) return;
+    this.language = next;
     if (this.status === 'playing') this.restartPart();
   }
 
@@ -197,7 +276,11 @@ export class SpeechReader {
     this.parts = [];
     this.cursor = 0;
     this.status = 'idle';
+    this.error = null;
+    this.userPaused = false;
+    this.lastWordIndex = -1;
     this.onUpdate = undefined;
+    this.onBoundary = undefined;
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibility);
@@ -229,7 +312,7 @@ export class SpeechReader {
   private setActivity(active: boolean): void {
     if (this.activity === active) return;
     this.activity = active;
-    if (typeof window === 'undefined') return;
+    if (!this.announceState || typeof window === 'undefined') return;
     window.dispatchEvent(
       new CustomEvent(TTS_STATE_EVENT, { detail: { speaking: active } }),
     );
@@ -271,7 +354,8 @@ export class SpeechReader {
       return;
     }
 
-    const text = this.parts[this.cursor];
+    const partIndex = this.cursor;
+    const text = this.parts[partIndex];
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = this.rate;
 
@@ -283,6 +367,13 @@ export class SpeechReader {
     }
 
     const run = ++this.run;
+    this.lastWordIndex = -1;
+    this.setActivity(true);
+
+    // The sentence is the guaranteed layer: it is current before the engine
+    // has said anything, and stays current when no word events arrive.
+    this.emitSentenceBoundary(partIndex, text);
+    if (run !== this.run || this.disposed) return;
 
     utterance.onend = () => {
       if (run !== this.run || this.disposed) return;
@@ -313,7 +404,23 @@ export class SpeechReader {
       this.emit();
     };
 
-    this.setActivity(true);
+    utterance.onboundary = (event) => {
+      if (run !== this.run || this.disposed) return;
+      if (this.status !== 'playing') return;
+
+      // Timing events are decorative: a throwing listener or a hostile engine
+      // must never break playback.
+      try {
+        const boundary = this.describeBoundary(partIndex, text, event);
+        if (!boundary) return;
+        if (boundary.charIndex <= this.lastWordIndex) return;
+        if (!this.allowBoundaryEvent()) return;
+        this.lastWordIndex = boundary.charIndex;
+        this.onBoundary?.(boundary);
+      } catch {
+        // Ignore malformed timing; the sentence fallback remains visible.
+      }
+    };
 
     try {
       window.speechSynthesis.speak(utterance);
@@ -323,6 +430,72 @@ export class SpeechReader {
       this.setActivity(false);
       this.emit();
     }
+  }
+
+  /** The fallback that makes the caption work without `onboundary` support. */
+  private emitSentenceBoundary(partIndex: number, sentence: string): void {
+    if (!this.onBoundary) return;
+    try {
+      this.onBoundary({
+        partIndex,
+        charIndex: 0,
+        charLength: sentence.length,
+        word: '',
+        sentence,
+      });
+    } catch {
+      // A broken caption must not break the voice.
+    }
+  }
+
+  private allowBoundaryEvent(): boolean {
+    const now = Date.now();
+    if (now < this.boundaryWindowStart || now - this.boundaryWindowStart >= 1000) {
+      this.boundaryWindowStart = now;
+      this.boundaryCount = 0;
+    }
+    if (this.boundaryCount >= MAX_BOUNDARY_EVENTS_PER_SECOND) return false;
+    this.boundaryCount += 1;
+    return true;
+  }
+
+  /**
+   * Turn one browser timing event into a clamped boundary inside `text`.
+   * Engines emit `sentence` events and zero-length words; only word timing is
+   * used, because the sentence fallback already covers the rest.
+   */
+  private describeBoundary(
+    partIndex: number,
+    text: string,
+    event: SpeechSynthesisEvent,
+  ): SpeechBoundary | null {
+    if (text.length === 0) return null;
+    if (event.name && event.name !== 'word') return null;
+
+    const rawIndex = Number(event.charIndex);
+    if (!Number.isFinite(rawIndex)) return null;
+
+    let charIndex = Math.floor(rawIndex);
+    if (charIndex < 0) charIndex = 0;
+    if (charIndex > text.length) charIndex = text.length;
+
+    const rawLength = Number(event.charLength);
+    let charLength = Number.isFinite(rawLength) ? Math.floor(rawLength) : 0;
+
+    if (charLength <= 0) {
+      const bounds = wordBoundsAt(text, charIndex);
+      if (!bounds) return null;
+      charIndex = bounds.start;
+      charLength = bounds.length;
+    } else if (charIndex + charLength > text.length) {
+      charLength = text.length - charIndex;
+    }
+
+    if (charLength <= 0) return null;
+    const word = text.slice(charIndex, charIndex + charLength);
+    if (!word.trim()) return null;
+
+    return { partIndex, charIndex, charLength, word, sentence: text };
   }
 
   private finish(): void {
