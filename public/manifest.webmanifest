@@ -5,12 +5,45 @@
   "description": "An offline-first EPUB and PDF reader with a study rail.",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/library",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "theme_color": "#071836",
   "background_color": "#071836",
+  "share_target": {
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "application/epub+zip",
+            "application/pdf",
+            "text/markdown",
+            "text/x-markdown",
+            ".epub",
+            ".pdf",
+            ".md",
+            ".markdown"
+          ]
+        }
+      ]
+    }
+  },
+  "file_handlers": [
+    {
+      "action": "/library",
+      "accept": {
+        "application/epub+zip": [".epub"],
+        "application/pdf": [".pdf"],
+        "text/markdown": [".md", ".markdown"],
+        "text/x-markdown": [".md", ".markdown"]
+      }
+    }
+  ],
   "categories": ["books", "education", "productivity"],
   "icons": [
     {
