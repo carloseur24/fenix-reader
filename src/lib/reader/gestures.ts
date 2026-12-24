@@ -35,6 +35,31 @@ export function swipeDirection(
 }
 
 /**
+ * Overflow in px on the reader's primary axis; > 1 means a drag must pan. A
+ * fitted sheet has nothing to pan, so the drag still belongs to the page turn.
+ */
+export function stageOverflow(
+  stage: { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number },
+  axis: ReaderAxis,
+): number {
+  const overflow =
+    axis === 'horizontal'
+      ? stage.scrollWidth - stage.clientWidth
+      : stage.scrollHeight - stage.clientHeight;
+  return Math.max(0, overflow);
+}
+
+/** A pinch must grow/shrink the distance by this factor to earn one zoom step. */
+export const PINCH_STEP_RATIO = 1.3;
+
+/** One pinching threshold: 1 = zoom in one step, -1 = out one step, 0 = hold. */
+export function pinchZoomStep(ratio: number): 1 | -1 | 0 {
+  if (ratio >= PINCH_STEP_RATIO) return 1;
+  if (ratio <= 1 / PINCH_STEP_RATIO) return -1;
+  return 0;
+}
+
+/**
  * A swipe is a finger, never a mouse drag — a mouse drag across the page is a
  * text selection. Some embedded browsers report an empty `pointerType`; only
  * then do we trust a coarse primary pointer.
