@@ -5,8 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  PINCH_STEP_RATIO,
   isContentsShortcut,
   pageTurnForKey,
+  pinchZoomStep,
+  stageOverflow,
   swipeDirection,
 } from '../../src/lib/reader/gestures';
 
@@ -23,6 +26,53 @@ describe('swipeDirection', () => {
     expect(swipeDirection(-80, 0, 900, 'horizontal')).toBeNull();
     // 50 px sideways but 40 px down is under the 2x dominance factor.
     expect(swipeDirection(-50, 40, 200, 'horizontal')).toBeNull();
+  });
+});
+
+describe('stageOverflow', () => {
+  // The stage is the scroll container; these numbers are what a zoomed sheet
+  // actually reports once the canvas is wider/taller than the viewport.
+  const stage = {
+    scrollWidth: 1200,
+    clientWidth: 800,
+    scrollHeight: 1500,
+    clientHeight: 900,
+  };
+
+  it('reports the overflow on the reader direction', () => {
+    expect(stageOverflow(stage, 'horizontal')).toBe(400);
+    expect(stageOverflow(stage, 'vertical')).toBe(600);
+  });
+
+  it('clamps to zero when the sheet fits the stage', () => {
+    const fitted = { scrollWidth: 700, clientWidth: 800, scrollHeight: 850, clientHeight: 900 };
+    expect(stageOverflow(fitted, 'horizontal')).toBe(0);
+    expect(stageOverflow(fitted, 'vertical')).toBe(0);
+  });
+
+  it('measures a sheet larger than the phone stage on both axes', () => {
+    const phone = { scrollWidth: 1400, clientWidth: 390, scrollHeight: 2000, clientHeight: 700 };
+    expect(stageOverflow(phone, 'horizontal')).toBe(1010);
+    expect(stageOverflow(phone, 'vertical')).toBe(1300);
+  });
+});
+
+describe('pinchZoomStep', () => {
+  it('earns one step at the threshold in each direction', () => {
+    expect(pinchZoomStep(PINCH_STEP_RATIO)).toBe(1);
+    expect(pinchZoomStep(1 / PINCH_STEP_RATIO)).toBe(-1);
+  });
+
+  it('holds inside the dead zone', () => {
+    expect(pinchZoomStep(1.1)).toBe(0);
+    // Just inside each boundary, so a sloppy pinch does not retrigger.
+    expect(pinchZoomStep(1.29)).toBe(0);
+    expect(pinchZoomStep(0.78)).toBe(0);
+  });
+
+  it('keeps stepping once the fingers move past the threshold', () => {
+    expect(pinchZoomStep(2)).toBe(1);
+    expect(pinchZoomStep(0.5)).toBe(-1);
   });
 });
 
