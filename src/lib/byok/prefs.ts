@@ -10,6 +10,7 @@
  * baseline prompt from prompt.ts.
  */
 
+import { getAiConfig } from '../ai/config';
 import { get, put } from '../db';
 import {
   DEFAULT_PROVIDER_ID,
@@ -83,6 +84,22 @@ export const DEFAULT_PREFS: ChatPrefs = {
   showTimings: false,
 };
 
+/**
+ * Env-provided BYOK defaults for a build with no stored prefs.
+ *
+ * Applied only while `byok:prefs` has no row: the reader's first save writes
+ * the whole object, so a later env change cannot move an existing reader's
+ * provider, model or endpoint. No key is ever read, stored or seeded here.
+ */
+function envSeededPrefs(): ChatPrefs {
+  const defaults = getAiConfig().byokDefaults;
+  const prefs: ChatPrefs = { ...DEFAULT_PREFS, baseUrls: {}, models: {} };
+  prefs.provider = defaults.provider;
+  if (defaults.model) prefs.models[defaults.provider] = defaults.model;
+  if (defaults.baseUrl) prefs.baseUrls[defaults.provider] = defaults.baseUrl;
+  return prefs;
+}
+
 const MODE_IDS = new Set<string>(STUDY_MODES.map((mode) => mode.id));
 
 function isMode(value: unknown): value is StudyMode {
@@ -141,10 +158,13 @@ function sanitize(raw: unknown): ChatPrefs {
 export async function loadPrefs(): Promise<ChatPrefs> {
   try {
     const row = await get('settings', PREFS_SETTING);
-    return sanitize(row?.value);
+    // No row yet: a self-hosted build may preconfigure a provider/model/base
+    // URL. The first save writes the full object and becomes authoritative.
+    if (!row || row.value === null || row.value === undefined) return envSeededPrefs();
+    return sanitize(row.value);
   } catch {
     // Storage blocked: chat still runs with defaults for this session.
-    return { ...DEFAULT_PREFS, baseUrls: {}, models: {} };
+    return envSeededPrefs();
   }
 }
 
