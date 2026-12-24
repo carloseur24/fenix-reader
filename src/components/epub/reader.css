@@ -507,6 +507,25 @@ html[data-theme='night'] .rr-hl {
   fill: transparent !important;
 }
 
+/* Hover tooltip for a range bookmark's linked notes (comments). */
+.rr-epub__tip {
+  position: fixed;
+  z-index: 80;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  pointer-events: none;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+}
+
 /*
  * The Listen caption paints a transient karaoke word inside the rendition
  * iframe. The effective colours are generated per theme in
