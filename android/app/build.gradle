@@ -1,0 +1,107 @@
+// fenixReader TWA application module.
+//
+// Identity and theme come from ../twa-manifest.json (the Bubblewrap-compatible
+// config) so the web manifest, the Android shell and the asset-links file only
+// have one host/package to keep in sync. The version is passed by
+// scripts/build-android.mjs; the values here are local fallbacks.
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+def twaManifest = new JsonSlurper().parseText(file('../twa-manifest.json').text)
+
+def versionCodeValue = (findProperty('fenixVersionCode') ?: twaManifest.appVersionCode ?: 1).toString().toInteger()
+def versionNameValue = (findProperty('fenixVersionName') ?: twaManifest.appVersion ?: '0.1.0-local').toString()
+
+// Release signing is opt-in from the environment. The keystore and its
+// passwords are never written to a Gradle file or committed to the repo.
+def keystorePath = System.getenv('FENIX_ANDROID_KEYSTORE')
+def keystorePassword = System.getenv('FENIX_ANDROID_KEYSTORE_PASSWORD')
+def keyAlias = System.getenv('FENIX_ANDROID_KEY_ALIAS')
+def keyPassword = System.getenv('FENIX_ANDROID_KEY_PASSWORD')
+def signingValues = [keystorePath, keystorePassword, keyAlias, keyPassword]
+def hasReleaseSigning = signingValues.every { it }
+if (signingValues.any { it } && !hasReleaseSigning) {
+    throw new GradleException(
+        'Incomplete release signing environment. Set all of ' +
+        'FENIX_ANDROID_KEYSTORE, FENIX_ANDROID_KEYSTORE_PASSWORD, ' +
+        'FENIX_ANDROID_KEY_ALIAS and FENIX_ANDROID_KEY_PASSWORD, or none for an unsigned build.'
+    )
+}
+
+android {
+    namespace "${twaManifest.packageId}"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "${twaManifest.packageId}"
+        minSdk 29
+        targetSdk 36
+        versionCode versionCodeValue
+        versionName versionNameValue
+
+        resValue 'string', 'appName', "${twaManifest.name}"
+        resValue 'string', 'launcherName', "${twaManifest.launcherName}"
+        resValue 'string', 'hostName', "${twaManifest.host}"
+        // `?app=android` is the Play-policy app-mode marker, not a route. It is
+        // read by AppShell before paint; see src/lib/android/twa.ts. Keep it on
+        // the launcher URL and on the file-handler action so a cold start and
+        // an "Open with" launch both enter app mode without a referrer.
+        resValue 'string', 'launchUrl', "https://${twaManifest.host}${twaManifest.startUrl}?app=android"
+        resValue 'string', 'webManifestUrl', "${twaManifest.webManifestUrl}"
+        // Must be an absolute URL: android-browser-helper parses it with
+        // Uri.parse and navigates there for every content:// open. Keep it in
+        // sync with the web manifest's file_handlers action (/library).
+        resValue 'string', 'fileHandlingActionUrl0', "https://${twaManifest.host}${twaManifest.startUrl}?app=android"
+        resValue 'string', 'orientation', "${twaManifest.orientation}"
+        resValue 'string', 'fallbackType', "${twaManifest.fallbackType}"
+        resValue 'string', 'generatorApp', "${twaManifest.generatorApp}"
+        resValue 'string', 'providerAuthority', "${twaManifest.packageId}.fileprovider"
+        resValue 'integer', 'splashScreenFadeOutDuration', "${twaManifest.splashScreenFadeOutDuration}"
+
+        resValue 'color', 'colorPrimary', "${twaManifest.themeColor}"
+        resValue 'color', 'colorPrimaryDark', "${twaManifest.themeColorDark}"
+        resValue 'color', 'navigationColor', "${twaManifest.navigationColor}"
+        resValue 'color', 'navigationColorDark', "${twaManifest.navigationColorDark}"
+        resValue 'color', 'navigationDividerColor', "${twaManifest.navigationDividerColor}"
+        resValue 'color', 'navigationDividerColorDark', "${twaManifest.navigationDividerColorDark}"
+        resValue 'color', 'backgroundColor', "${twaManifest.backgroundColor}"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAlias
+                keyPassword keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
