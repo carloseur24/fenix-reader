@@ -9,6 +9,7 @@
 export {
   MAX_CALLS,
   MAX_STEPS,
+  MAX_TASK_GROUPS,
   type AgentCall,
   type AgentCallRequest,
   type AgentCitation,
@@ -23,6 +24,8 @@ export {
   type SkillPrompt,
   type SkillReply,
   type StepContext,
+  type StepGroup,
+  type StepGroupNote,
 } from './types';
 
 export {
@@ -55,21 +58,35 @@ export {
   parsePlan,
   planTask,
   validatePlan,
+  type PlannerGroup,
   type PlannerHistory,
   type PlannerInput,
   type PlannerRef,
 } from './planner';
 
 export {
+  MAX_GROUP_DIGEST_CHARS,
+  MAX_GROUP_DIGEST_NOTES,
   MAX_STEP_CONTEXT_CHARS,
   PRIOR_SUMMARY_MAX_CHARS,
   buildStepContext,
   composeSkillPrompt,
   renderContextBlock,
+  renderGroupsBlock,
   type BookMeta,
   type StepContextInput,
   type StepContextResult,
 } from './context';
+
+export {
+  addGroupMention,
+  parseGroupMentions,
+  removeGroupMention,
+  resolveGoalGroups,
+  resolveGroupSlugs,
+  syncGroupMentions,
+  type GroupMentionResolution,
+} from './mentions';
 
 export {
   RESUME_WINDOW_MS,
