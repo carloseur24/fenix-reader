@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { BookRecord } from '../../lib/contracts';
 import { isSvg, sniffImageType } from '../../lib/cover/sniff';
+import { useT } from '../../i18n';
 
 /** Formats an `<img>` may display without running code. */
 const RASTER_COVER_TYPES = new Set([
@@ -88,12 +89,32 @@ interface CoverImageProps {
  * it is hidden from assistive tech.
  */
 export default function CoverImage({ book, className = '' }: CoverImageProps) {
+  const { t } = useT();
   const url = useObjectUrl(book.coverBlob);
   // Track which URL failed rather than a boolean: a new blob must get a fresh
   // chance to decode without an extra state reset.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const broken = url !== null && failedUrl === url;
+
+  // A Markdown or web import is stored as an EPUB (`kind === 'epub'`), so the
+  // plate reads the additive `sourceFormat` flag to tell the reader where the
+  // book came from. A derived translation has its own provenance field and is
+  // labelled as translated; native rows keep their original EPUB/PDF label.
+  const formatLabel = book.translation
+    ? t('shelf.translatedBadge')
+    : book.sourceFormat === 'web'
+      ? t('shelf.webBadge')
+      : book.sourceFormat === 'md'
+        ? t('shelf.markdownBadge')
+        : book.kind === 'pdf'
+          ? 'PDF'
+          : 'EPUB';
+  const plateKind = book.translation
+    ? 'epub'
+    : book.sourceFormat === 'web'
+      ? 'web'
+      : book.kind;
 
   return (
     <span className={`lib-cover ${className}`.trim()} aria-hidden="true">
@@ -107,8 +128,8 @@ export default function CoverImage({ book, className = '' }: CoverImageProps) {
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <span className={`lib-cover__plate lib-cover__plate--${book.kind}`}>
-          <span className="lib-cover__kind">{book.kind === 'pdf' ? 'PDF' : 'EPUB'}</span>
+        <span className={`lib-cover__plate lib-cover__plate--${plateKind}`}>
+          <span className="lib-cover__kind">{formatLabel}</span>
           <span className="lib-cover__title">{book.title}</span>
           {book.author ? <span className="lib-cover__author">{book.author}</span> : null}
         </span>
