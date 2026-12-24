@@ -1,7 +1,7 @@
 import type { ShelfEntry } from '../../lib/storage';
 import { useT } from '../../i18n';
 import CoverImage from './CoverImage';
-import { percentValue, progressLabel, readUrl } from './format';
+import { percentValue, progressLabel, readUrl, sourceDomain } from './format';
 
 interface ContinueHeroProps {
   entry: ShelfEntry;
@@ -17,6 +17,8 @@ export default function ContinueHero({ entry, onDelete, onEditCover }: ContinueH
   const { t } = useT();
   const { book, percent, stats } = entry;
   const value = percentValue(percent);
+  const isWeb = book.sourceFormat === 'web';
+  const domain = isWeb ? sourceDomain(book.sourceUrl) : null;
   const finished = percent >= 0.995;
   const action = finished
     ? t('shelf.readAgain')
@@ -38,7 +40,21 @@ export default function ContinueHero({ entry, onDelete, onEditCover }: ContinueH
             {book.title}
           </h2>
           {book.author ? <p className="lib-hero__author">{book.author}</p> : null}
-          <p className="lib-hero__meta">{progressLabel(percent, stats?.words)}</p>
+          <p className="lib-hero__meta">
+            {book.sourceFormat === 'md' ? (
+              <span className="lib-badge">{t('shelf.markdownBadge')}</span>
+            ) : null}
+            {isWeb ? <span className="lib-badge">{t('shelf.webBadge')}</span> : null}
+            {domain ? (
+              <span
+                className="lib-badge lib-badge--source"
+                title={t('shelf.webFrom', { domain })}
+              >
+                {domain}
+              </span>
+            ) : null}
+            {progressLabel(percent, stats?.words)}
+          </p>
 
           <div
             className="lib-meter lib-hero__progress"
