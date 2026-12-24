@@ -124,6 +124,12 @@ const ReaderHandleContext = createContext<ReaderHandle | null>(null);
 export interface ReaderProviderProps {
   handle?: ReaderHandle | null;
   children?: ReactNode;
+  /**
+   * Whether this provider owns the window-level registry. A compare pane passes
+   * `false`: it supplies the React context to its own subtree while the primary
+   * reader keeps the global handle.
+   */
+  publish?: boolean;
 }
 
 /**
@@ -134,16 +140,21 @@ export interface ReaderProviderProps {
  * removes `window.__rrReaderHandleRegistry`, so an unmounted reader leaves no
  * window hook behind.
  */
-export function ReaderProvider({ handle = null, children }: ReaderProviderProps) {
+export function ReaderProvider({
+  handle = null,
+  children,
+  publish = true,
+}: ReaderProviderProps) {
   useEffect(() => {
     // A provider with no handle is a no-op: it must not clear a handle that a
-    // real reader already published from another island.
-    if (!handle) return;
+    // real reader already published from another island. A per-pane provider
+    // (`publish: false`) only feeds React context, never the window registry.
+    if (!publish || !handle) return;
     setSharedHandle(handle);
     return () => {
       if (LOCAL.handle === handle) setSharedHandle(null);
     };
-  }, [handle]);
+  }, [handle, publish]);
 
   return <ReaderHandleContext.Provider value={handle}>{children}</ReaderHandleContext.Provider>;
 }
