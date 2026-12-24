@@ -62,13 +62,16 @@ but they can reference each other freely:
   (trimmed, deduped, max 32). Bookmark→notes is derived with
   `notesForBookmark`, so there is no join table and no reciprocal write to get
   out of sync.
+- A note can also belong to one per-book `NoteGroup` through `Note.groupId`.
+  Deleting a group ungroups its notes; it never deletes them. See
+  [`notes-groups.md`](./notes-groups.md).
 - A note copies its own `cfi` / `page` / `quote` at creation, even when it is
   created from a bookmark. Deleting the bookmark therefore never removes the
   note's ability to jump; the note becomes "standalone" instead.
 - Deleting a bookmark deletes only the bookmark and best-effort prunes its id
   from the book's notes. Deleting a note never touches bookmarks. Only deleting
-  a book cascades (progress, bookmarks, notes, chunks, thread, messages, tasks,
-  per-book settings).
+  a book cascades (progress, bookmarks, notes, note groups, chunks, thread,
+  messages, tasks, per-book settings).
 - A broken ref is a muted **Unavailable** chip with a remove action. It is
   omitted from agent context, never thrown, and never blocks a save. `Note`
   also carries optional `taskId` / `proposalId` provenance for notes saved from
@@ -93,15 +96,31 @@ but they can reference each other freely:
 
 `NotesPanel` + `NoteCard` + `NoteComposer`:
 
-- Title/count, **New note**, search, and filters: All / Linked / Standalone /
-  This chapter. One list, one scroller; filters are derived in memory.
+- Title/count, **New note**, search, and two filter rows. The status row is All
+  / **Highlights** / Linked / Standalone / This chapter; the group row is All /
+  Ungrouped / each group with a count, plus **New group**. One list, one
+  scroller; both filters are derived in memory.
+- A group header shows the active group's count, **Review group** (or **Review
+  vocabulary**) and, for custom groups, Rename/Delete. The system vocabulary
+  group has no rename/delete and uses a localized label.
 - A card shows body first, an optional quote, the anchor chip, zero or more
-  bookmark chips, a **From Ask** chip for `source === 'chat'`, and Edit / Delete
-  / Ask.
-- The composer has body, optional quote, dictation, and a grouped multi-select
-  bookmark picker with search and per-bookmark note counts. It preselects a
-  bookmark when opened from a bookmark focus and a quote when opened from a
-  reader selection.
+  bookmark chips, a group badge, a **Move** menu, a **From Ask** chip for
+  `source === 'chat'`, and Edit / Delete / Ask. A vocabulary card (`source ===
+  'quick'`) shows the word and gloss separately with its sentence quote and a
+  **Review** action. A PDF highlight card adds a colour chip, a page label,
+  optional colour/body editing, Delete and **Go to page**; a pure highlight
+  renders its quote as the body. See [`pdf-highlights.md`](./pdf-highlights.md)
+  and [`notes-groups.md`](./notes-groups.md).
+- The composer has body, optional quote, dictation, a group picker, and a
+  grouped multi-select bookmark picker with search and per-bookmark note counts.
+  The group picker is preselected from the active filter, so a new note lands in
+  the group the reader is viewing. It preselects a bookmark when opened from a
+  bookmark focus. A reader selection reaches Notes
+  **only** through the selection panel's **Note** action
+  (`{ view: 'notes', intent: 'new-note', selection }`); Notes has no
+  `rr:selection` listener and does not open a composer on its own. The focus
+  consumer opens the composer with the quote/anchor, then clears the transient
+  quote exactly once, so a remount or a second listener cannot duplicate it.
 - Saving writes the body first, then validates links; unknown ids are dropped
   and reported, the body is never lost. Editing preserves links unless the
   picker was touched.
@@ -119,8 +138,23 @@ Ask is the agent surface, not a chat with modes. See
   legacy messages without a `taskId` render as bubbles. A task-tagged message is
   not shown twice.
 - One sticky footer: context chips (default **This page**, which is always
-  included), **Add context**, the composer and Send/Stop. The composer does not
+  included), an optional **selection chip**, removable `@group` chips parsed from
+  the goal, **Add context**, the composer and Send/Stop. The composer does not
   scroll with the timeline.
+- A known `@slug` chip shows the group name and note count; an unknown slug is
+  muted and removable, never a send failure. The picker's Note groups section
+  adds or removes the same mentions, capped at three per goal. See
+  [`notes-groups.md`](./notes-groups.md).
+- A selection from the reader arrives through the panel's **Ask** action
+  (`selection-quote`) as a removable chip with a short excerpt; **Open in Ask**
+  from the result card (`selection-quote-ask`) also prefills a goal. Neither
+  sends. The chip is cleared only when it still matches the quote that was
+  consumed, so a newer selection survives.
+- Short definition/translation goals take the **fast path** before a task is
+  created: `classifyQuickIntent` routes them to `runQuickAction` and the exchange
+  is appended as two normal messages (`ChatMessage.quick`), with no planner, no
+  task card and no runner call. A miss or failure falls back to the agent once.
+  The user bubble renders the attached quote above the goal.
 - `ContextPicker` loads the book's Notes and Bookmarks: bookmark rows nest
   their linked notes, note rows show their bookmark chips. Multi-select, count,
   Done. Missing refs stay visible as Unavailable but are omitted from the
@@ -131,11 +165,37 @@ Ask is the agent surface, not a chat with modes. See
 - There is no mode bar, no bridge-verb row, no find-in-book field and no
   notes/bookmarks list inside Ask. The planner chooses skills.
 
-## Listen and music
+## Listen, voice and music
 
 - **Listen** is TTS only: play/pause, voice, rate, current chapter, sentence
   progress and "Read from here". It does not render bookmarks, notes, artifacts
-  or the music playlist.
+  or the music playlist. Text comes from `ReaderHandle.getChapterText()`, never
+  a second EPUB parse; "Read from here" restarts the current chapter from its
+  beginning because the handle has no character offset.
+- One module-level controller owns the browser queue
+  (`src/lib/tts/controller.ts`), so Listen and chat read-aloud cannot overlap:
+  a new `speak()` stops the previous run. Leaving Listen stops the shared
+  queue; rate is clamped 0.8–1.5×.
+- While speech is playing or paused, a fixed caption band over the reading
+  stage shows the current sentence with the spoken word in a `<mark>`. It
+  inverts the theme (`--ink` surface, `--paper` type), sits at z-index 30 under
+  the study sheet and reader dock, and keeps its Pause/Stop buttons out of the
+  selection path. The band is a separate island, so its commands cross as
+  `rr:tts-command`; the Listen pane remains the full transport.
+- EPUB also paints a transient `rr-tts-word` span in the current section. It is
+  best effort: one text node only, cleared on pause/stop/relocation/unmount,
+  never persisted and never an epub.js annotation. PDF gets the caption band
+  only. See [`listen-voice.md`](./listen-voice.md).
+- Assistant messages and a completed task's final answer carry a speaker
+  button (`src/components/chat/ReadAloudButton.tsx`). It uses the same queue and
+  voice/rate, strips Markdown to visible text (8,000-char cap), never autoplays
+  and lets only one answer be the speaking one; its tooltip names the voice
+  language.
+- Ask's composer has a mic (`useDictation()`). Only final words are appended to
+  the draft; send, tab hide, route change, unmount or a terminal recognizer
+  error stops it. Starting dictation stops TTS and starting TTS stops
+  dictation. Notes keeps its existing dictation controls and language picker;
+  see [`listen-voice.md`](./listen-voice.md).
 - The music player is a separate normal-flow bar on desktop. On phones the
   reader hides it to preserve the reading surface; TTS remains in the study
   sheet. Music still ducks to 25 % while TTS speaks or the composer is focused.
@@ -160,6 +220,7 @@ Ask is the agent surface, not a chat with modes. See
 
 ```
 src/components/chrome/rail-store.ts          view/focus/scope store
+src/components/selection/SelectionPanel.tsx  selection toolbar/result card
 src/components/study/StudyRail.tsx           route book -> shell
 src/components/study/StudyShell.tsx          header + nav + one scroll
 src/components/study/StudyNav.tsx            ARIA tablist
@@ -169,8 +230,8 @@ src/components/study/study.css               shell + tabs + states
 src/components/artifacts/BookmarksPanel.tsx  bookmarks surface
 src/components/artifacts/BookmarkRow.tsx     row, menu, linked notes
 src/components/artifacts/QuickNote.tsx       note written from a bookmark
-src/components/artifacts/NotesPanel.tsx      notes surface
-src/components/artifacts/NoteCard.tsx        card + bookmark chips
+src/components/artifacts/NotesPanel.tsx      notes surface + highlight filter
+src/components/artifacts/NoteCard.tsx        card + bookmark chips + highlight editor
 src/components/artifacts/NoteComposer.tsx    body/quote/links/dictation
 src/components/chat/AskPanel.tsx             agent timeline + composer
 src/components/chat/useAgent.ts              runner subscription/actions
@@ -179,12 +240,19 @@ src/components/chat/AgentPlan.tsx            plan header/progress
 src/components/chat/AgentStep.tsx            one step
 src/components/chat/ContextChips.tsx         selected refs
 src/components/chat/ContextPicker.tsx        notes/bookmarks picker
+src/lib/artifacts/groups.ts                  note groups, caps, vocabulary group
 src/lib/artifacts/links.ts                   many-to-many helpers
 src/lib/artifacts/store.ts                   normalization + writes
+src/lib/vocabulary/                          capture, body grammar, settings, review intents
 src/lib/agent/                               task model, planner, runner, skills
 src/lib/storage/book-lock.ts                 per-book write serialization
 src/components/player/ListenPane.tsx         TTS surface
+src/components/player/SpeechCaption.tsx      caption band over the reading stage
 src/components/player/PlayerBar.tsx          music surface
+src/lib/tts/controller.ts                    one speech queue + window events
+src/lib/tts/                                 sentences, boundaries, voices
+src/components/chat/ReadAloudButton.tsx      read one answer with the same queue
+src/lib/voice/                               dictation hook, recognizer, errors, language
 ```
 
 ## Tests
@@ -203,6 +271,24 @@ src/components/player/PlayerBar.tsx          music surface
   task row, old `rr:rail`.
 - `tests/e2e/study-ask.spec.ts` — plan→steps→answer, cancel/retry, context
   isolation, malformed plan.
+- Selection and quick-answer unit coverage lives in
+  [`selection-actions.md`](./selection-actions.md#tests): 97 tests across the
+  quote parser/store, the ES/EN intent classifier, the quick engine and
+  `agent-selection`. The panel/PDF/chat-quick E2E specs are deferred to
+  `plans/plan-final-e2e-adversarial.md`; this feature does not duplicate them.
+- PDF highlight unit coverage and its deferred E2E/adversarial gates are in
+  [`pdf-highlights.md`](./pdf-highlights.md#tests).
+- Listen/voice has checked-in dictation coverage in
+  `tests/unit/dictation.test.tsx` and the Notes dictation path in
+  `tests/e2e/reader.spec.ts`. Caption, chat read-aloud and chat dictation have
+  no checked-in tests yet; their E2E specs and adversarial gates are deferred
+  to `plans/plan-final-e2e-adversarial.md` and mapped in
+  [`listen-voice.md`](./listen-voice.md#tests).
+- Notes groups and vocabulary have no checked-in tests yet; the unit, E2E and
+  adversarial gates are deferred to `plans/plan-final-e2e-adversarial.md` and
+  mapped in [`notes-groups.md`](./notes-groups.md#tests).
+  `tests/e2e/study-notes.spec.ts` still covers only the base note/bookmark
+  relation.
 
 ## Gotchas
 
@@ -219,8 +305,24 @@ src/components/player/PlayerBar.tsx          music surface
 - **CSP is local-only for images.** Open Library thumbnails are fetched through
   the validating pipeline and rendered as blob URLs, never as remote `<img
   src>`.
-- **DB v2 is live.** A v1 tab can block the upgrade; close other tabs and
-  reload if the rail stays on "Opening…".
+- **DB v4 is live.** An older tab can block the upgrade; close other tabs and
+  reload if the rail stays on "Opening…". Groups arrived at v3; the translation
+  studio's v4 stores are unrelated to this feature.
+- **A stale `groupId` is not an error.** The card renders as ungrouped and the
+  note is still a valid move target. Do not delete the note to "repair" it.
+- **The selection panel is the only selection entry point.** Notes and Ask
+  receive a quote through `RailFocus`, not through their own `rr:selection`
+  listeners. A second listener is how one selection opens two composers.
+- **One speech queue, one owner.** Listen and chat read-aloud must go through
+  `src/lib/tts/controller.ts`; a second `SpeechReader` double-speaks. The
+  caption is a separate island, so it talks to the queue through
+  `rr:tts-command`, never by importing the controller.
+- **Dictation and TTS are mutually exclusive.** `rr:dictation-start` stops the
+  queue and `rr:tts-state` with `speaking: true` stops the microphone. A denied
+  microphone is never retried automatically; only a new user tap may try again.
+- **A quick answer is not a task.** It is two normal chat rows with
+  `ChatMessage.quick`; clearing messages never cancels an agent task because no
+  task exists.
 - **Cross-tab writes are not leased.** The per-book lock is in-memory; two
   tabs can still race a cascade or a task resume. The post-append re-check
   narrows the window; a full fix needs a cross-tab lease or a spanning
