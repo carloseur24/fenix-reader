@@ -1,0 +1,71 @@
+/* ==========================================================================
+   Chat read-aloud
+   --------------------------------------------------------------------------
+   One small transport per answer. It reuses the message-action typography so
+   the bubble footer and the task card's final answer look like the rest of the
+   chat; only the answer that owns the shared queue gets the accent colour.
+   ========================================================================== */
+
+.chat-speech {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--study-space-3);
+  min-width: 0;
+}
+
+.ask-task__final > .chat-speech {
+  justify-self: start;
+}
+
+.chat-speech__toggle,
+.chat-speech__stop {
+  min-height: 24px;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.chat-speech__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.chat-speech__toggle[data-read-aloud-state='speaking'],
+.chat-speech__toggle[data-read-aloud-state='paused'] {
+  color: var(--accent-text);
+}
+
+.chat-speech__toggle[data-read-aloud-state='speaking'] .chat-speech__icon {
+  animation: chat-speech-pulse 1.6s ease-in-out infinite;
+}
+
+.chat-speech__stop {
+  color: var(--ink-soft);
+}
+
+.chat-speech__stop:hover {
+  color: var(--accent-text);
+}
+
+/* A playing answer must stay reachable after the pointer leaves the bubble. */
+.chat-msg:has(.chat-speech__toggle[data-read-aloud-state='speaking']) .chat-msg__actions,
+.chat-msg:has(.chat-speech__toggle[data-read-aloud-state='paused']) .chat-msg__actions {
+  opacity: 1;
+}
+
+@keyframes chat-speech-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-speech__toggle[data-read-aloud-state='speaking'] .chat-speech__icon {
+    animation: none;
+  }
+}
