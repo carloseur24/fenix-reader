@@ -1,10 +1,12 @@
 /**
- * IndexedDB schema for fenixReader — version 2.
+ * IndexedDB schema for fenixReader — version 4.
  *
  * v1 created every store the reader already uses: books, progress, bookmarks,
- * notes, threads, messages, chunks, settings and crypto. v2 adds the agent's
- * `tasks` store. The v1 block still runs for a fresh database; an existing v1
- * database only runs the v2 block, so every row survives the upgrade.
+ * notes, threads, messages, chunks, settings and crypto. v2 added the agent's
+ * `tasks` store. v3 adds `noteGroups`, the per-book note groups. v4 adds the
+ * translation studio's `translationJobs` and `translationChapters`. The v1 block
+ * still runs for a fresh database; an existing v3 database only runs the v4
+ * block, so every row survives the upgrade.
  *
  * Later phases add rows, not stores. If you think you need another store, bump
  * DB_VERSION and append an `if (oldVersion < N)` block — never recreate a store
@@ -14,10 +16,11 @@
  */
 import type { DBSchema, IDBPDatabase } from 'idb';
 import type { AgentTask } from '../agent/types';
-import type { Bookmark, BookRecord, ChatMessage, Note, Progress } from '../contracts';
+import type { Bookmark, BookRecord, ChatMessage, Note, NoteGroup, Progress } from '../contracts';
+import type { TranslationChapter, TranslationJob } from '../translation/types';
 
 export const DB_NAME = 'reading-room';
-export const DB_VERSION = 2;
+export const DB_VERSION = 4;
 
 /**
  * A chat thread. `bookId` is optional because "All Books" scope is a valid
@@ -94,13 +97,32 @@ export interface ReadingRoomDB extends DBSchema {
     value: AgentTask;
     indexes: { bookId: string; updatedAt: number };
   };
+  /** Per-book note groups, added at v3. keyed by group id. */
+  noteGroups: {
+    key: string;
+    value: NoteGroup;
+    indexes: { bookId: string };
+  };
+  /** Translation jobs, added at v4. keyed by job id. */
+  translationJobs: {
+    key: string;
+    value: TranslationJob;
+    indexes: { sourceBookId: string };
+  };
+  /** Per-chapter translation rows, added at v4. keyed by [jobId, index]. */
+  translationChapters: {
+    key: [string, number];
+    value: TranslationChapter;
+    indexes: { jobId: string };
+  };
 }
 
 export type StoreName = keyof ReadingRoomDB;
 export type StoreValue<S extends StoreName> = ReadingRoomDB[S]['value'];
 export type StoreKey<S extends StoreName> = ReadingRoomDB[S]['key'];
 
-/** All ten stores, in creation order. `tasks` arrived at v2. */
+/** All thirteen stores, in creation order. `tasks` arrived at v2, `noteGroups`
+ *  at v3, and the two translation stores at v4. */
 export const STORE_NAMES = [
   'books',
   'progress',
@@ -112,6 +134,9 @@ export const STORE_NAMES = [
   'settings',
   'crypto',
   'tasks',
+  'noteGroups',
+  'translationJobs',
+  'translationChapters',
 ] as const satisfies readonly StoreName[];
 
 /**
@@ -119,8 +144,9 @@ export const STORE_NAMES = [
  * callback runs inside the versionchange transaction only, so this must never
  * be called outside `openDB`.
  *
- * A fresh database runs both blocks (0 → 1 → 2). A v1 visitor runs only the v2
- * block, which is why the v1 stores are never touched on upgrade.
+ * A fresh database runs all four blocks (0 → 1 → 2 → 3 → 4). A v3 visitor runs
+ * only the v4 block, which is why the older stores are never touched on
+ * upgrade.
  */
 export function upgradeDb(db: IDBPDatabase<ReadingRoomDB>, oldVersion: number): void {
   if (oldVersion < 1) {
@@ -152,5 +178,20 @@ export function upgradeDb(db: IDBPDatabase<ReadingRoomDB>, oldVersion: number): 
     const tasks = db.createObjectStore('tasks', { keyPath: 'id' });
     tasks.createIndex('bookId', 'bookId');
     tasks.createIndex('updatedAt', 'updatedAt');
+  }
+
+  if (oldVersion < 3) {
+    const noteGroups = db.createObjectStore('noteGroups', { keyPath: 'id' });
+    noteGroups.createIndex('bookId', 'bookId');
+  }
+
+  if (oldVersion < 4) {
+    const translationJobs = db.createObjectStore('translationJobs', { keyPath: 'id' });
+    translationJobs.createIndex('sourceBookId', 'sourceBookId');
+
+    const translationChapters = db.createObjectStore('translationChapters', {
+      keyPath: ['jobId', 'index'],
+    });
+    translationChapters.createIndex('jobId', 'jobId');
   }
 }
