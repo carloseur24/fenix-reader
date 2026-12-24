@@ -151,9 +151,18 @@
 
 /* Rendition --------------------------------------------------------------- */
 
+.rr-epub__stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .rr-epub__viewport {
   position: relative;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--paper);
@@ -251,11 +260,11 @@
 }
 
 .rr-epub__arrow--prev {
-  left: 10px;
+  left: 6px;
 }
 
 .rr-epub__arrow--next {
-  right: 10px;
+  right: 6px;
 }
 
 .rr-epub__arrow:hover,
@@ -269,7 +278,7 @@
     display: flex;
   }
 
-  .rr-epub__viewport:hover .rr-epub__arrow,
+  .rr-epub__stage:hover .rr-epub__arrow,
   .rr-epub__arrow:focus-visible {
     opacity: 1;
     pointer-events: auto;
@@ -484,6 +493,21 @@ html[data-theme='night'] .rr-hl {
 }
 
 /*
+ * A range bookmark is an underline mark drawn by epub.js in the parent
+ * document's marks pane (not inside the iframe). Distinct from the filled
+ * note highlight; gold/accent keeps it readable on paper and night.
+ */
+.rr-bm line {
+  stroke: var(--accent-text) !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round !important;
+}
+
+.rr-bm rect {
+  fill: transparent !important;
+}
+
+/*
  * The Listen caption paints a transient karaoke word inside the rendition
  * iframe. The effective colours are generated per theme in
  * `src/lib/epub/fonts.ts` (`applyReaderPalette`); keep the two in sync. This
@@ -567,7 +591,16 @@ html[data-theme='night'] .rr-hl {
 
   /* The dock moved into the rail, so nothing floats over the book and the
      page can use the full stage height. */
+  /* Three separate zones: a side rail for each page arrow and the measured
+     reading column in the centre. Clicks on the centre never turn the page. */
+  .app--reader .rr-epub__stage {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 56px;
+  }
+
   .app--reader .rr-epub__viewport {
+    grid-column: 2;
+    grid-row: 1;
     padding-bottom: 0;
 
     /*
