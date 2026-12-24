@@ -156,6 +156,26 @@ export const errors = {
   'errors.ingestStatsWarning':
     'El libro se guardó, pero no se pudo guardar la estimación de tiempo de lectura.',
 
+  'errors.mdEmpty': 'Este archivo Markdown está vacío, así que no hay nada que leer.',
+
+  'errors.mdTooLarge':
+    'Este archivo Markdown supera 8 MiB. Los libros se guardan en el navegador, así que no se puede importar aquí.',
+
+  'errors.mdTooManyChapters':
+    'Este archivo Markdown tiene más de 500 capítulos, demasiados para importar.',
+
+  'errors.mdTooManyHeadings':
+    'Este archivo Markdown tiene más de 5.000 encabezados, demasiados para importar.',
+
+  'errors.mdEpubTooLarge':
+    'Este archivo Markdown generaría un EPUB de más de 64 MiB, así que no se puede importar aquí.',
+
+  'errors.mdConvertFailed':
+    'No se pudo convertir este archivo Markdown en un EPUB. Comprueba que sea Markdown válido y vuelve a intentarlo.',
+
+  'errors.mdUnsupported':
+    'Este archivo no es Markdown. Solo se pueden importar así archivos .md y .markdown.',
+
   'errors.byokAborted': 'Se detuvo antes de que la respuesta terminara.',
 
   'errors.byokTimeout':
