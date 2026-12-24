@@ -4,7 +4,8 @@
  * It owns four things the shell needs:
  *  - which of the four study views is selected (`ask` | `notes` | `bookmarks` |
  *    `listen`),
- *  - a transient focus target for cross-feature jumps (`{ view, id?, intent? }`),
+ *  - a transient focus target for cross-feature jumps (`{ view, id?, intent?,
+ *    selection? }`),
  *  - the book scope kept for the reader/shelf compatibility path,
  *  - the shelf options `Library.tsx` and `Reader.tsx` still publish.
  *
@@ -18,6 +19,8 @@
  * functions, and only behind a guard.
  */
 
+import type { SelectionQuote } from '../../lib/contracts';
+
 export type RailView = 'ask' | 'notes' | 'bookmarks' | 'listen';
 
 /** Tab order used by StudyNav's roving tabindex and Home/End keys. */
@@ -29,6 +32,13 @@ export interface RailFocus {
   id?: string;
   /** Cross-feature hint, e.g. `explain-passage` or `quiz-notes`. */
   intent?: string;
+  /**
+   * A transient text selection carried across islands. `notes` + `new-note`
+   * opens the composer prefilled; `ask` + `selection-quote` is the Ask chip
+   * hand-off. The quote is already normalised and capped by the selection
+   * parser, and is never persisted with the rail state.
+   */
+  selection?: SelectionQuote;
 }
 
 export interface RailBookOption {
