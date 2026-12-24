@@ -10,6 +10,11 @@
  *    `settings['appearance']` when it is not;
  *  - apply/persist the chrome-wide theme and notify the rendition.
  *
+ * A compare session passes `{ compare: true }`. Compare deliberately resolves
+ * and writes the GLOBAL appearance, ignoring per-book overrides: a single `Aa`
+ * panel then restyles every pane, so two books with different stored overrides
+ * cannot disagree on screen.
+ *
  * The panel renders no controls while `appearance` is null, so a stored value
  * can never flash as DEFAULT_APPEARANCE first. The reader iframe is Phase 3's
  * paint; this hook applies the persisted row as soon as the handle is
@@ -57,11 +62,26 @@ interface ResolvedState {
   source: AppearanceSource;
 }
 
-export function useAppearance(bookId: string): AppearanceController {
+export interface AppearanceOptions {
+  /**
+   * Compare mode: resolve and write the global appearance only, so every pane
+   * shares one value. Any per-book override is intentionally ignored.
+   */
+  compare?: boolean;
+}
+
+export function useAppearance(
+  bookId?: string,
+  options?: AppearanceOptions,
+): AppearanceController {
   const handle: ReaderHandle | null = useOptionalReaderHandle();
 
+  // Settings helpers treat a falsy id as "no per-book scope": `null` therefore
+  // means the global key everywhere below, with no new storage helper needed.
+  const scopeId = options?.compare ? null : bookId;
+
   const [resolved, setResolved] = useState<ResolvedState | null>(() =>
-    readCachedAppearance(bookId),
+    readCachedAppearance(scopeId),
   );
   const [theme, setThemeState] = useState<ThemeId>(() => readTheme());
   const [error, setError] = useState<MessageKey | null>(null);
@@ -88,12 +108,12 @@ export function useAppearance(bookId: string): AppearanceController {
     // mirror), then reconcile with IndexedDB. On a first visit there is no
     // cache, so controls stay hidden until the real row arrives — never a
     // default flash.
-    const cached = readCachedAppearance(bookId);
+    const cached = readCachedAppearance(scopeId);
     resolvedRef.current = cached;
     setResolved(cached);
     setError(null);
 
-    void resolveAppearance(bookId).then((next) => {
+    void resolveAppearance(scopeId).then((next) => {
       if (cancelled) return;
       resolvedRef.current = next;
       setResolved(next);
@@ -102,17 +122,17 @@ export function useAppearance(bookId: string): AppearanceController {
     return () => {
       cancelled = true;
     };
-  }, [bookId]);
+  }, [scopeId]);
 
   // A second controller can write the same row (the top-bar text-size slider).
   // Reconcile its write here so the panel and the reader never disagree.
   useEffect(() => {
-    const key = appearanceKey(bookId);
+    const key = appearanceKey(scopeId);
     return subscribeAppearance((change) => {
       if (change.key === key && change.appearance) {
         const next: ResolvedState = {
           appearance: change.appearance,
-          source: bookId ? 'book' : 'global',
+          source: scopeId ? 'book' : 'global',
         };
         resolvedRef.current = next;
         setResolved(next);
@@ -120,7 +140,7 @@ export function useAppearance(bookId: string): AppearanceController {
       }
       if (change.appearance === null) {
         if (change.key !== key) return;
-        void resolveAppearance(bookId).then((next) => {
+        void resolveAppearance(scopeId).then((next) => {
           if (!aliveRef.current) return;
           resolvedRef.current = next;
           setResolved(next);
@@ -134,7 +154,7 @@ export function useAppearance(bookId: string): AppearanceController {
         setResolved(next);
       }
     });
-  }, [bookId]);
+  }, [scopeId]);
 
   // Apply typography through the reader boundary. Re-runs when the engine
   // publishes its handle, which is how settings reach a reader that mounted
@@ -167,8 +187,8 @@ export function useAppearance(bookId: string): AppearanceController {
       if (scope === 'default') return;
       beginWrite();
       try {
-        if (scope === 'book' && bookId) {
-          await saveBookAppearance(bookId, next);
+        if (scope === 'book' && scopeId) {
+          await saveBookAppearance(scopeId, next);
         } else {
           await saveGlobalAppearance(next);
         }
@@ -182,7 +202,7 @@ export function useAppearance(bookId: string): AppearanceController {
         endWrite();
       }
     },
-    [beginWrite, bookId, endWrite],
+    [beginWrite, endWrite, scopeId],
   );
 
   const update = useCallback(
@@ -193,13 +213,13 @@ export function useAppearance(bookId: string): AppearanceController {
       const nextAppearance = withAppearancePatch(current.appearance, patch);
       if (appearancesEqual(nextAppearance, current.appearance)) return;
 
-      const scope: AppearanceSource = bookId ? 'book' : 'global';
+      const scope: AppearanceSource = scopeId ? 'book' : 'global';
       const next: ResolvedState = { appearance: nextAppearance, source: scope };
       resolvedRef.current = next;
       setResolved(next);
       void persist(nextAppearance, scope);
     },
-    [bookId, persist],
+    [persist, scopeId],
   );
 
   const setTheme = useCallback(
