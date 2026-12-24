@@ -152,6 +152,26 @@ export const errors = {
   'errors.ingestStatsWarning':
     'The book was saved, but its reading-time estimate could not be stored.',
 
+  'errors.mdEmpty': 'This Markdown file is empty, so there is nothing to read.',
+
+  'errors.mdTooLarge':
+    'This Markdown file is larger than 8 MiB. Books are stored in the browser, so it cannot be imported here.',
+
+  'errors.mdTooManyChapters':
+    'This Markdown file has more than 500 chapters, which is too many to import.',
+
+  'errors.mdTooManyHeadings':
+    'This Markdown file has more than 5,000 headings, which is too many to import.',
+
+  'errors.mdEpubTooLarge':
+    'This Markdown file would produce an EPUB larger than 64 MiB, so it cannot be imported here.',
+
+  'errors.mdConvertFailed':
+    'This Markdown file could not be converted into an EPUB. Check that it is valid Markdown and try again.',
+
+  'errors.mdUnsupported':
+    'This file is not Markdown. Only .md and .markdown files can be imported this way.',
+
   'errors.byokAborted': 'Stopped before the reply finished.',
 
   'errors.byokTimeout':
