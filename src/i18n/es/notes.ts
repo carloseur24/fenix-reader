@@ -17,6 +17,8 @@ export const notes = {
 
   'notes.filterAll': 'Todas',
 
+  'notes.filterHighlights': 'Resaltados',
+
   'notes.filterLinked': 'Vinculadas',
 
   'notes.filterStandalone': 'Sueltas',
@@ -41,6 +43,9 @@ export const notes = {
 
   'notes.empty': 'Aún no hay notas. Empieza con una idea.',
 
+  'notes.highlightsEmpty':
+    'Aún no hay resaltados. Selecciona un pasaje en un PDF y elige Resaltar.',
+
   'notes.noMatches': 'Ninguna nota coincide con «{query}».',
 
   'notes.noFilter': 'No hay notas en este filtro.',
@@ -49,7 +54,11 @@ export const notes = {
 
   'notes.noteUpdated': 'Nota actualizada.',
 
+  'notes.highlightUpdated': 'Resaltado actualizado.',
+
   'notes.noteDeleted': 'Nota eliminada.',
+
+  'notes.highlightDeleted': 'Resaltado eliminado.',
 
   'notes.savedWithDropsOne':
     'Nota guardada. 1 marcador vinculado no estaba disponible y se omitió.',
@@ -70,13 +79,21 @@ export const notes = {
 
   'notes.updateFailed': 'No se pudo actualizar la nota. Tu texto sigue aquí.',
 
+  'notes.highlightUpdateFailed': 'No se pudo actualizar el resaltado.',
+
   'notes.deleteFailed': 'No se pudo eliminar la nota.',
 
+  'notes.highlightDeleteFailed': 'No se pudo eliminar el resaltado.',
+
   'notes.noteMissing': 'Esta nota ya no está aquí.',
+
+  'notes.highlightMissing': 'Este resaltado ya no está aquí.',
 
   'notes.bookmarkMissing': 'Ese marcador ya no está disponible.',
 
   'notes.deleteConfirm': '¿Eliminar esta nota?',
+
+  'notes.highlightDeleteConfirm': '¿Eliminar este resaltado?',
 
   'notes.askAbout': 'Preguntar por esta nota',
 
@@ -116,6 +133,24 @@ export const notes = {
 
   'notes.removeQuote': 'Quitar cita',
 
+  'notes.editHighlight': 'Editar color y nota',
+
+  'notes.highlightColor': 'Color del resaltado',
+
+  'notes.highlightColorAccent': 'Acento',
+
+  'notes.highlightColorAmber': 'Ámbar',
+
+  'notes.highlightColorTeal': 'Verde azulado',
+
+  'notes.highlightBodyLabel': 'Nota en este resaltado',
+
+  'notes.highlightBodyPlaceholder': 'Añadir una nota (opcional)',
+
+  'notes.goToPage': 'Ir a la página',
+
+  'notes.goToPageAt': 'Ir a la página {page}',
+
   'notes.bodyLabel': 'Texto de la nota',
 
   'notes.bodyPlaceholder': '¿Qué quieres recordar?',
@@ -147,4 +182,113 @@ export const notes = {
   'notes.linkedNotesMany': '{count} notas',
 
   'notes.removeBookmarkLink': 'Quitar {label}',
+
+  'notes.groupFilterLabel': 'Filtrar por grupo',
+
+  'notes.groupAll': 'Todos',
+
+  'notes.groupUngrouped': 'Sin grupo',
+
+  'notes.vocabularyGroup': 'Vocabulario',
+
+  'notes.groupOptionLabel': '{name}: {count}',
+
+  'notes.groupsEmpty':
+    'Los grupos pertenecen a este libro. Crea uno para reunir notas relacionadas.',
+
+  'notes.groupCreate': 'Nuevo grupo',
+
+  'notes.groupRenameTitle': 'Renombrar grupo',
+
+  'notes.groupNameLabel': 'Nombre del grupo',
+
+  'notes.groupNamePlaceholder': 'p. ej., Argumentos para revisar',
+
+  'notes.groupNameRequired': 'Escribe un nombre para el grupo.',
+
+  'notes.groupSlugHint': 'Identificador: @{slug}',
+
+  'notes.groupSlugTaken':
+    'Otro grupo ya usa este identificador. Se añadirá un número para distinguirlos.',
+
+  'notes.groupColorLabel': 'Color',
+
+  'notes.groupColorDefault': 'Predeterminado',
+
+  'notes.groupSubmitCreate': 'Crear grupo',
+
+  'notes.groupSubmitRename': 'Guardar nombre',
+
+  'notes.groupCreateHint':
+    'Los grupos pertenecen a este libro. Las notas pueden cambiar de grupo en cualquier momento.',
+
+  'notes.groupCreateFailed': 'No se pudo crear el grupo.',
+
+  'notes.groupRenameFailed': 'No se pudo renombrar el grupo.',
+
+  'notes.groupLimit': 'Este libro ya tiene el máximo de grupos.',
+
+  'notes.groupCreated': 'Grupo creado.',
+
+  'notes.groupRenamed': 'Grupo renombrado.',
+
+  'notes.groupMenuLabel': 'Acciones del grupo',
+
+  'notes.groupRename': 'Renombrar',
+
+  'notes.groupDelete': 'Eliminar grupo',
+
+  'notes.groupDeleteWarning':
+    '¿Eliminar «{name}»? Sus notas se conservan y quedan sin grupo.',
+
+  'notes.groupDeleteConfirm': 'Eliminar grupo',
+
+  'notes.groupDeleteFailed': 'No se pudo eliminar el grupo.',
+
+  'notes.groupDeleted': 'Grupo eliminado. Sus notas ahora están sin grupo.',
+
+  'notes.groupReview': 'Repasar el grupo',
+
+  'notes.reviewVocabulary': 'Repasar vocabulario',
+
+  'notes.reviewWord': 'Repasar',
+
+  'notes.reviewWordAria': 'Repasar «{word}»',
+
+  'notes.vocabularyReviewGoal':
+    '@vocabulary Convierte estas palabras en un cuento corto que use cada una en contexto.',
+
+  'notes.vocabularyWordReviewGoal':
+    '@vocabulary Repasa «{word}» y úsala en una frase nueva.',
+
+  'notes.vocabAutoCapture': 'Guardar palabras automáticamente',
+
+  'notes.vocabAutoCaptureHint':
+    'Cada traducción guarda la palabra y la frase que la rodea; nunca audio ni imágenes de la página.',
+
+  'notes.vocabAutoCaptureFailed': 'No se pudo guardar esta preferencia.',
+
+  'notes.groupReviewNoNotes': 'Este grupo aún no tiene notas para repasar.',
+
+  'notes.groupEmpty': 'Aún no hay notas en este grupo.',
+
+  'notes.ungroupedEmpty': 'No hay notas sin grupo.',
+
+  'notes.groupPickerLabel': 'Grupo',
+
+  'notes.groupPickerEmpty': 'Aún no hay grupos. Crea uno en Notas.',
+
+  'notes.groupMove': 'Mover',
+
+  'notes.groupMoveTo': 'Mover a un grupo',
+
+  'notes.groupMoveNone': 'Sin grupo',
+
+  'notes.groupMoved': 'Nota movida a «{name}».',
+
+  'notes.groupMovedOut': 'Nota quitada de su grupo.',
+
+  'notes.groupMoveFailed': 'No se pudo mover la nota.',
+
+  'notes.moving': 'Moviendo…',
 } as const;
