@@ -1,0 +1,146 @@
+---
+/**
+ * Public support page.
+ *
+ * Contact channels come from the same `PUBLIC_SUPPORT_*` values the billing
+ * sheets use; there is no second list to keep in sync. The page is deliberately
+ * English and link-first so it works in the Android TWA and without JavaScript.
+ * No response time, refund window or tax rate is promised here.
+ */
+import LegalLayout from '../components/legal/LegalLayout.astro';
+import {
+  DEFAULT_SUPPORT_EMAIL,
+  getSupportLinks,
+} from '../lib/billing/config';
+
+const links = getSupportLinks();
+const email = links.email ?? DEFAULT_SUPPORT_EMAIL;
+---
+
+<LegalLayout
+  title="Support · fenixReader"
+  description="Contact fenixReader support about accounts, manual payments, refunds, taxes, account deletion and rights-holder reports."
+  path="/support"
+  heading="Support"
+>
+  <p class="legal-page__lede">
+    Questions about an account, a manual payment or this reader are answered by a
+    person. Start with the channel that fits, and include the email address on
+    your fenixReader account.
+  </p>
+
+  <section class="legal-page__section" aria-labelledby="support-contact">
+    <h2 id="support-contact">Contact</h2>
+    <p>
+      Support is available through Telegram, WhatsApp and email. Use the same
+      address you sign in with so a payment or deletion request can be matched.
+    </p>
+    <ul class="legal-page__channels">
+      {
+        links.telegram ? (
+          <li>
+            <a href={links.telegram} target="_blank" rel="noopener noreferrer">
+              Telegram
+            </a>
+          </li>
+        ) : null
+      }
+      {
+        links.whatsapp ? (
+          <li>
+            <a href={links.whatsapp} target="_blank" rel="noopener noreferrer">
+              WhatsApp
+            </a>
+          </li>
+        ) : null
+      }
+      <li>
+        <a href={`mailto:${email}`}>Email</a>
+      </li>
+    </ul>
+    <p>
+      Email: <a href={`mailto:${email}`}>{email}</a>
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-delete">
+    <h2 id="support-delete">Delete your account</h2>
+    <p>
+      Signed in on the web, open the account menu from your avatar in the header,
+      choose <strong>Delete account</strong> and confirm. That records a deletion
+      request for the operator; it does not remove books, notes or highlights
+      stored in this browser. You can also email support with the subject
+      <strong>Account deletion</strong>.
+    </p>
+    <p>
+      Deleting the account does not delete a local library. Clear the site data
+      in the browser if you also want to remove the books and notes on that
+      device.
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-library">
+    <h2 id="support-library">Your library and notes</h2>
+    <p>
+      Books, notes, highlights and bookmarks stay in this browser. On
+      <a href="/library">the library</a>, the <strong>Browser storage</strong>
+      panel has <strong>Export notes &amp; bookmarks</strong>, which downloads
+      one Markdown file for the whole shelf. Keep that file if you want a copy
+      outside the browser.
+    </p>
+    <p>
+      Ending a manual plan does not delete or lock local data. There is no
+      automatic renewal to cancel: access simply ends at the end of the paid
+      period, and the free Brasa allowance remains.
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-payment">
+    <h2 id="support-payment">Manual payment help</h2>
+    <p>
+      Llama and Fénix are paid manually by Tropipay pay link, Binance Pay, Zinli,
+      PayPal or Zelle/US account. Open the plan in the app, pay the exact amount,
+      submit the payment reference in the upgrade sheet, then send the receipt
+      and the account email to support. Access starts only after a person
+      reviews and approves the payment.
+    </p>
+    <p class="legal-page__callout">
+      Never send card numbers, CVV/CVC, bank passwords, one-time codes or wallet
+      keys. fenixReader does not need them and does not store card data.
+    </p>
+    <p>
+      There is no automatic charge and no automatic renewal. A new month or year
+      is a new manual payment and a new review.
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-refunds">
+    <h2 id="support-refunds">Refunds, receipts and taxes</h2>
+    <p>
+      Refunds, receipts and tax questions go to support and are reviewed case by
+      case. This page does not promise a refund window. The operator is
+      responsible for the sale, applicable taxes and any receipt; ask support if
+      you need a document for a payment.
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-rights">
+    <h2 id="support-rights">Authors and rights holders</h2>
+    <p>
+      fenixReader supplies no books and hosts no catalogue. If you are an author,
+      publisher or rights holder and believe the app is being misused, write to
+      support with the book title, author and the details of the use. The
+      operator can suspend an account or a feature, but cannot delete a file that
+      exists only on a reader's device.
+    </p>
+  </section>
+
+  <section class="legal-page__section" aria-labelledby="support-legal">
+    <h2 id="support-legal">Privacy and terms</h2>
+    <p>
+      Read the <a href="/privacy">privacy policy</a> and the
+      <a href="/terms">terms of use</a>. Both are published in English as
+      Version 0.1 and are pending counsel review.
+    </p>
+  </section>
+</LegalLayout>
