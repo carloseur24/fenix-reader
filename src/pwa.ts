@@ -2,9 +2,16 @@ import { registerSW } from 'virtual:pwa-register';
 
 // Every page loads this module from AppShell, so the i18n boot runs exactly
 // once per document: resolve the locale, translate static markup, subscribe.
+// The marketing landing renders its own copy per URL and sets
+// `data-i18n-scope="off"`, so a stored app locale cannot rewrite the page.
 import { bootI18n } from './i18n/boot';
 
-void bootI18n();
+if (
+  typeof document !== 'undefined' &&
+  document.documentElement.dataset.i18nScope !== 'off'
+) {
+  void bootI18n();
+}
 
 /**
  * Test-only window hooks. `src/lib/e2e.ts` is a separate module so Vite can
@@ -25,6 +32,12 @@ if (import.meta.env.DEV || import.meta.env.PUBLIC_E2E === 'true') {
  * shell under an open book and makes a deploy a user-visible decision. The
  * banner is created here (vanilla DOM) because AppShell is static markup and
  * the PWA module is the only script guaranteed on every page.
+ *
+ * `/api/*` is deliberately outside the precache and the navigation fallback:
+ * `astro.config.mjs` adds NetworkOnly routes (including POST) and keeps the
+ * path in `navigateFallbackDenylist`. An offline hosted request therefore
+ * rejects instead of receiving a cached HTML shell, and Ask/Selection show the
+ * one-sentence offline state while the reader keeps working.
  */
 const UPDATE_BANNER_ID = 'pwa-update-banner';
 
