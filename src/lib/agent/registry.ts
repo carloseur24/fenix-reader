@@ -1,5 +1,5 @@
 /**
- * The skill registry: one agent, eight harness-selected skills.
+ * The skill registry: one agent, nine harness-selected skills.
  *
  * A skill is a prompt builder plus a parser, never a tool. The planner chooses
  * an id from this table; the runner instantiates it. The model never sees a
@@ -24,6 +24,7 @@ import { explainPassage } from './skills/explain';
 import { findInBook } from './skills/find';
 import { planNext } from './skills/plan';
 import { quiz } from './skills/quiz';
+import { recallGroup } from './skills/recall';
 import { summarizeSection } from './skills/summarize';
 
 export const SKILL_IDS = [
@@ -35,6 +36,7 @@ export const SKILL_IDS = [
   'connect-ideas',
   'plan-next',
   'compose-note',
+  'recall-group',
 ] as const;
 
 export type SkillId = (typeof SKILL_IDS)[number];
@@ -64,6 +66,7 @@ export const AGENT_SKILLS: readonly Skill[] = [
   connectIdeas,
   planNext,
   composeNote,
+  recallGroup,
 ];
 
 const BY_ID = new Map<string, Skill>(
