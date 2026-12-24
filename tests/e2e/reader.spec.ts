@@ -172,6 +172,8 @@ test.describe('EPUB reading, resume and appearance', () => {
       .toBe(1);
     const stored = (await idbAll(page, 'bookmarks'))[0]!;
     expect(stored.cfi).toBe(cfiAtBookmark);
+    // A page-position bookmark paints no mark in the text.
+    await expect(page.locator('.rr-bm')).toHaveCount(0);
 
     await page.reload();
     await page.waitForFunction(() => Boolean(window.__rrReader));
@@ -189,6 +191,43 @@ test.describe('EPUB reading, resume and appearance', () => {
       .poll(async () => (await visibleBookText(page)).includes(textAtBookmark.slice(0, 40)))
       .toBe(true);
     await expect.poll(() => readerCfi(page)).toBe(cfiAtBookmark);
+  });
+
+  test('a selection bookmark is underlined and survives reload', async ({ page }) => {
+    const imported = await importViaHook(page, BOOK);
+    await openReader(page, String(imported.id));
+
+    const iframe = page.locator('.rr-epub__viewer iframe');
+    await expect(iframe).toBeVisible({ timeout: 30_000 });
+    const frame = await (await iframe.elementHandle())!.contentFrame();
+    await frame!.waitForSelector('p');
+    await frame!.evaluate(() => {
+      const paragraph = document.querySelector('p');
+      const node = paragraph?.firstChild;
+      if (!node) throw new Error('no paragraph text');
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.setEnd(node, Math.min(15, node.textContent?.length ?? 0));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const panel = page.locator('[data-selection-panel="true"]');
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+    await panel.locator('[data-selection-action="bookmark"]').click();
+    await expect
+      .poll(async () => (await idbAll(page, 'bookmarks')).length, { timeout: 10_000 })
+      .toBe(1);
+    const stored = (await idbAll(page, 'bookmarks'))[0]!;
+    expect(typeof stored.cfiRange).toBe('string');
+    await expect.poll(() => page.locator('.rr-bm').count(), { timeout: 10_000 }).toBe(1);
+
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__rrReader));
+    await expect(page.locator('.rr-epub__viewer iframe')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => page.locator('.rr-bm').count(), { timeout: 15_000 }).toBe(1);
   });
 
   test('typed note → reload → present with source typed', async ({ page }) => {
