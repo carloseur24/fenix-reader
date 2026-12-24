@@ -7,6 +7,18 @@
   display: flex;
 }
 
+/* Compare panes mount the drawer inside a pane that starts below the compare
+   toolbar. Anchoring to the window under the reader top bar keeps the panel
+   attached to the bar and lets the scrim cover the toolbar. */
+.rr-toc[data-anchor='window'] {
+  position: fixed;
+  top: var(--rr-toc-top, 0px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+}
+
 .rr-toc__scrim {
   position: absolute;
   inset: 0;
