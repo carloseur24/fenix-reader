@@ -15,6 +15,10 @@ import { createPortal } from 'react-dom';
 import { THEMES, type ThemeId } from '../../lib/contracts';
 import { applyTheme, onThemeChange, readTheme } from '../../lib/appearance/theme';
 import { resolveBookId } from '../../lib/navigation';
+import {
+  loadVocabularySettings,
+  setVocabularyAutoCapture,
+} from '../../lib/vocabulary';
 import { LanguagePicker, useT } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import './preferences.css';
@@ -42,6 +46,10 @@ export default function PreferencesSheet({ onClose }: PreferencesSheetProps) {
   const { t } = useT();
   const [theme, setTheme] = useState<ThemeId>(() => readTheme());
   const [bookId] = useState(() => resolveBookId());
+  const [vocabAuto, setVocabAuto] = useState(true);
+  const [vocabBusy, setVocabBusy] = useState(false);
+  const [vocabError, setVocabError] = useState<string | null>(null);
+  const vocabTouchedRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelId = 'preferences-sheet';
   const titleId = useId();
@@ -49,6 +57,20 @@ export default function PreferencesSheet({ onClose }: PreferencesSheetProps) {
   // Keep the pressed swatch honest even if another surface (the reader panel)
   // changes the theme while this sheet is open.
   useEffect(() => onThemeChange(setTheme), []);
+
+  // Vocabulary capture is global. The stored default is on; a blocked store
+  // reads as on and the toggle still works for this session.
+  useEffect(() => {
+    let cancelled = false;
+    void loadVocabularySettings().then((settings) => {
+      if (!cancelled && !vocabTouchedRef.current) {
+        setVocabAuto(settings.autoCapture);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Move focus into the dialog without activating anything on Enter.
   useEffect(() => {
@@ -112,6 +134,26 @@ export default function PreferencesSheet({ onClose }: PreferencesSheetProps) {
   const chooseTheme = useCallback((next: ThemeId) => {
     setTheme(applyTheme(next));
   }, []);
+
+  const toggleVocabAuto = useCallback(
+    async (next: boolean) => {
+      if (vocabBusy) return;
+      vocabTouchedRef.current = true;
+      const previous = vocabAuto;
+      setVocabAuto(next);
+      setVocabError(null);
+      setVocabBusy(true);
+      try {
+        await setVocabularyAutoCapture(next);
+      } catch {
+        setVocabAuto(previous);
+        setVocabError(t('notes.vocabAutoCaptureFailed'));
+      } finally {
+        setVocabBusy(false);
+      }
+    },
+    [vocabAuto, vocabBusy, t],
+  );
 
   const openReaderAppearance = useCallback(() => {
     onClose();
@@ -193,6 +235,30 @@ export default function PreferencesSheet({ onClose }: PreferencesSheetProps) {
           <div className="prefs__language">
             <LanguagePicker />
           </div>
+        </section>
+
+        <section className="prefs__group">
+          <h2 className="prefs__legend">{t('notes.vocabularyGroup')}</h2>
+          <label className="prefs__toggle">
+            <input
+              type="checkbox"
+              checked={vocabAuto}
+              disabled={vocabBusy}
+              onChange={(event) => void toggleVocabAuto(event.target.checked)}
+              data-prefs-vocab-auto="true"
+            />
+            <span className="prefs__toggle-text">
+              <span className="prefs__toggle-label">{t('notes.vocabAutoCapture')}</span>
+              <span className="prefs__toggle-hint">
+                {t('notes.vocabAutoCaptureHint')}
+              </span>
+            </span>
+          </label>
+          {vocabError ? (
+            <p className="prefs__note prefs__note--error" role="alert">
+              {vocabError}
+            </p>
+          ) : null}
         </section>
 
         <section className="prefs__group">
