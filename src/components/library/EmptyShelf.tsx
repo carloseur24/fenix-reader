@@ -32,14 +32,17 @@ export default function EmptyShelf({ onPick, busy }: EmptyShelfProps) {
         {t('shelf.emptyTitle')}
       </h2>
       <p className="max-w-[46ch] text-base leading-body text-ink-soft">{t('shelf.emptyBody')}</p>
-      <button
-        type="button"
-        className="lib-btn lib-btn--primary"
-        onClick={onPick}
-        disabled={busy}
-      >
-        {t('shelf.chooseFiles')}
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          className="lib-btn lib-btn--primary"
+          onClick={onPick}
+          disabled={busy}
+        >
+          {t('shelf.chooseFiles')}
+        </button>
+      </div>
+      <p className="max-w-[46ch] text-sm leading-body text-ink-soft">{t('shelf.mdHint')}</p>
       <p className="font-sans text-2xs font-semibold uppercase tracking-[0.2em] text-ink-soft">
         {t('shelf.acceptedFormats')}
       </p>
