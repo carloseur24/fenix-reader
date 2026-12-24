@@ -6,7 +6,9 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '../styles/tokens.css';
 import '../styles/tailwind.css';
 import '../styles/global.css';
+import '../styles/twa.css';
 import Wordmark from '../components/brand/Wordmark.astro';
+import AuthProvider from '../components/auth/AuthProvider.tsx';
 import { t, type MessageKey } from '../i18n';
 
 interface Props {
@@ -29,6 +31,26 @@ interface Props {
    * At >= 1024px the page keeps the two-pane, measured-column layout.
    */
   reader?: boolean;
+  /**
+   * Document language for statically localized routes (`/` and `/es/`). The
+   * app leaves it unset and keeps the runtime locale picker in charge.
+   */
+  lang?: 'en' | 'es';
+  /** Literal description for pages that own their SEO copy. */
+  description?: string;
+  /**
+   * Set `false` on a page whose copy is rendered per URL (the marketing
+   * landing). The shell then renders literal title/description/labels and the
+   * client boot skips the static-translation pass, so a stored app locale
+   * cannot overwrite the page language.
+   */
+  translate?: boolean;
+  /** Localized skip-link text when `translate` is false. */
+  skipLabel?: string;
+  /** Localized brand aria-label when `translate` is false. */
+  homeLabel?: string;
+  /** Landing routes point the brand at the page, not the shelf. */
+  brandHref?: string;
 }
 
 const {
@@ -37,6 +59,12 @@ const {
   section = 'fenixReader',
   rail = false,
   reader = false,
+  lang,
+  description,
+  translate = true,
+  skipLabel = 'Skip to content',
+  homeLabel = 'fenixReader home',
+  brandHref = '/library',
 } = Astro.props;
 // The route names the key; the literal is only mapped for legacy callers.
 const titleKey: MessageKey =
@@ -55,18 +83,68 @@ const documentTitle = t(titleKey);
 ---
 
 <!doctype html>
-<html lang="en" data-theme="sepia">
+<html lang={lang ?? 'en'} data-theme="sepia" data-i18n-scope={translate ? undefined : 'off'}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title data-i18n={titleKey}>{documentTitle}</title>
-    <meta
-      name="description"
-      data-i18n-content="meta.description"
-      content="An offline-first reader: your EPUB and PDF library with a study rail."
-    />
+    {translate ? (
+      <title data-i18n={titleKey}>{documentTitle}</title>
+    ) : (
+      <title>{title ?? documentTitle}</title>
+    )}
+    {translate ? (
+      <meta
+        name="description"
+        data-i18n-content="meta.description"
+        content="An offline-first reader: your EPUB and PDF library with a study rail."
+      />
+    ) : (
+      <meta name="description" content={description ?? ''} />
+    )}
     <meta name="theme-color" content="#F6F2E9" />
     <meta name="color-scheme" content="light dark" />
+
+    <!--
+      TWA / app-mode marker for the Play policy guard. This runs before paint so
+      `src/styles/twa.css` can hide paid CTAs on the first frame. Keep the marker
+      and storage key in sync with `src/lib/android/twa.ts`:
+        - the Android shell appends `?app=android` to the start/file URLs;
+        - the share handler adds it to the /library redirect;
+        - Chrome may expose `android-app://` as the referrer.
+      A session flag keeps app mode across full-page navigations without
+      permanently treating the browser install as the Android app.
+    -->
+    <script is:inline>
+      (() => {
+        try {
+          var marker = 'app';
+          var value = 'android';
+          var key = 'rr:twa';
+          var params = new URLSearchParams(window.location.search);
+          var launched =
+            params.get(marker) === value ||
+            (document.referrer || '').indexOf('android-app://') === 0;
+          var stored = false;
+          try {
+            stored = window.sessionStorage.getItem(key) === '1';
+          } catch (error) {
+            /* Storage disabled: the current URL still decides. */
+          }
+          if (launched) {
+            try {
+              window.sessionStorage.setItem(key, '1');
+            } catch (error) {
+              /* The document marker below is enough for this page. */
+            }
+          }
+          if (launched || stored) {
+            document.documentElement.dataset.twa = 'true';
+          }
+        } catch (error) {
+          /* A malformed URL must not block the page. */
+        }
+      })();
+    </script>
 
     <!--
       Header-stripping hosts only: if this document is framed, break out to the
@@ -157,10 +235,17 @@ const documentTitle = t(titleKey);
     <script>
       import '../pwa';
     </script>
+
+    <!-- Route-owned document metadata (landing canonical, hreflang, OG). -->
+    <slot name="meta" />
   </head>
 
   <body>
-    <a class="skip-link" href="#main" data-i18n="a11y.skipToContent">Skip to content</a>
+    <a
+      class="skip-link"
+      href="#main"
+      data-i18n={translate ? 'a11y.skipToContent' : undefined}
+    >{skipLabel}</a>
 
     <div class:list={['app', rail && 'app--with-rail', reader && 'app--reader']}>
       {
@@ -180,7 +265,7 @@ const documentTitle = t(titleKey);
               <div class="reader-bar">
                 <a
                   class="reader-bar__back"
-                  href="/"
+                  href="/library"
                   aria-label="Back to the shelf"
                   data-i18n-aria="a11y.backToShelf"
                 >
@@ -221,14 +306,15 @@ const documentTitle = t(titleKey);
           <div class="pane__identity">
             <a
               class="brand"
-              href="/"
-              aria-label="fenixReader home"
-              data-i18n-aria="a11y.home"
+              href={brandHref}
+              aria-label={homeLabel}
+              data-i18n-aria={translate ? 'a11y.home' : undefined}
             >
               <Wordmark size="sm" />
             </a>
           </div>
           <div class="pane__actions">
+            <AuthProvider client:only="react" />
             <slot name="head" />
           </div>
         </header>
