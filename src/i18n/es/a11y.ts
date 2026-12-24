@@ -67,4 +67,14 @@ export const a11y = {
   'a11y.hideStudyRail': 'Ocultar el panel de estudio',
 
   'a11y.hideStudyRailHint': 'Oculta el panel de estudio para dar más ancho al libro (Alt+B)',
+
+  'a11y.selectionToolbar': 'Acciones de selección',
+
+  'a11y.selectionQuote': 'Pasaje seleccionado',
+
+  'a11y.selectionResult': 'Respuesta rápida',
+
+  'a11y.closeSelectionPanel': 'Cerrar las acciones de selección',
+
+  'a11y.selectionCopied': 'Selección copiada',
 } as const;
