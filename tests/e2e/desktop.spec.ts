@@ -59,6 +59,18 @@ test('desktop keeps the two-pane reader, arrow affordances and ArrowRight paging
   await expect(previous).toHaveCSS('opacity', '1');
   await expect(next).toHaveCSS('opacity', '1');
 
+  // 3-zone layout: arrows live in the side rails outside the reading column,
+  // and clicking the centre body never turns the page.
+  const column = await page.locator('.rr-epub__viewport').boundingBox();
+  const prevBox = await previous.boundingBox();
+  const nextBox = await next.boundingBox();
+  expect(column).not.toBeNull();
+  expect(prevBox!.x + prevBox!.width).toBeLessThanOrEqual(column!.x + 1);
+  expect(nextBox!.x).toBeGreaterThanOrEqual(column!.x + column!.width - 1);
+  await page.mouse.click(column!.x + column!.width / 2, column!.y + column!.height / 2);
+  await page.waitForTimeout(300);
+  expect(await readerCfi(page)).toBe(beforeCfi);
+
   // The keyboard affordance is the one the product promises; prove it turns.
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => readerCfi(page), { timeout: 10_000 }).not.toBe(beforeCfi);
