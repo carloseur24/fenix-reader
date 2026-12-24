@@ -1288,15 +1288,30 @@ export default function SelectionPanel() {
           tRef.current,
         );
 
+      const bookmarkRange =
+        quote.source === 'epub' && isEpubCfi(cfi) ? cfi.trim() : '';
+
       const bookmark = makeBookmark({
         bookId: quote.bookId,
         ...(quote.source === 'epub' ? { cfi: bookmarkCfi } : {}),
+        ...(bookmarkRange ? { cfiRange: bookmarkRange } : {}),
         ...(page !== null ? { page } : {}),
         chapterLabel,
         excerpt: excerptFromText(quote.text, 180) || chapterLabel,
       });
 
       await saveBookmark(bookmark);
+      if (quote.bookId) {
+        try {
+          announceArtifactsChanged({
+            bookId: quote.bookId,
+            kind: 'bookmark',
+            ids: [bookmark.id],
+          });
+        } catch {
+          // The bookmark is saved; a listener must not turn that into an error.
+        }
+      }
       if (token !== saveTokenRef.current || activeRef.current !== current) return;
 
       setFeedback({ tone: 'info', message: tRef.current('selection.bookmarkSaved') });
