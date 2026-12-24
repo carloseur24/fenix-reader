@@ -21,6 +21,8 @@
  *   aborted by us    → silent
  *   terminal error   → listening:false, interim:'', error:'one sentence'
  *   stop()           → listening:false, interim:''              (final kept)
+ *   tab hidden or
+ *   route change     → stop, with a notice for a hidden tab
  *
  * No browser API at module scope.
  */
@@ -65,7 +67,7 @@ export interface UseDictationResult extends DictationState {
   dismissError(): void;
 }
 
-type StopReason = 'user' | 'hidden' | 'tts' | 'unmount';
+type StopReason = 'user' | 'hidden' | 'tts' | 'route' | 'unmount';
 
 const RESTART_BASE_MS = 250;
 const RESTART_MAX_MS = 2000;
@@ -349,6 +351,14 @@ export function useDictation(): UseDictationResult {
       stopInternal('hidden');
     };
 
+    // A full navigation ends the document on `pagehide`; a client-side Astro
+    // swap can leave this island alive into the next route. Either way the
+    // microphone must not follow the reader.
+    const onRouteChange = () => {
+      if (!activeRef.current) return;
+      stopInternal('route');
+    };
+
     const onTtsState = (event: Event) => {
       const detail = (event as CustomEvent<{ speaking?: boolean }>).detail;
       if (!detail?.speaking) return;
@@ -357,11 +367,15 @@ export function useDictation(): UseDictationResult {
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onRouteChange);
+    window.addEventListener('astro:before-swap', onRouteChange);
     window.addEventListener('rr:tts-state', onTtsState);
 
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onRouteChange);
+      window.removeEventListener('astro:before-swap', onRouteChange);
       window.removeEventListener('rr:tts-state', onTtsState);
       stopInternal('unmount');
     };
