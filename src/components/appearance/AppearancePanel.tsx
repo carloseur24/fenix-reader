@@ -16,6 +16,7 @@ import { get } from '../../lib/db';
 import { useT } from '../../i18n';
 import LanguagePicker from '../../i18n/language-picker';
 import { resolveBookId } from '../../lib/navigation';
+import { COMPARE_QUERY_PARAM } from '../../lib/compare/types';
 import {
   DEFAULT_ZOOM,
   LINE_HEIGHT_MAX,
@@ -58,6 +59,13 @@ type TabId = (typeof TAB_IDS)[number];
 export default function AppearancePanel() {
   const { t } = useT();
   const [bookId] = useState(() => resolveBookId());
+  // The compare request lives only in the query string at mount; the DOM's
+  // `dataset.compare` is set later by an effect and would race this read.
+  const [compareScope] = useState(() =>
+    typeof window === 'undefined'
+      ? false
+      : new URLSearchParams(window.location.search).has(COMPARE_QUERY_PARAM),
+  );
   const [bookKind, setBookKind] = useState<'epub' | 'pdf' | null>(null);
 
   // PDFs are fixed layout: themes still apply (Phase 7 dims/inverts the page),
@@ -84,7 +92,7 @@ export default function AppearancePanel() {
   const typographyEnabled = bookKind !== 'pdf';
 
   const { appearance, theme, source, saving, error, setTheme, update, useForAllBooks } =
-    useAppearance(bookId);
+    useAppearance(bookId, { compare: compareScope });
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabId>('layout');
