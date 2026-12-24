@@ -13,19 +13,31 @@
  * cannot re-create `thread:<book>` or a `done` task row after the cascade has
  * emptied those stores. The lock is acquired before the first read: holding it
  * only around the deletes would still let a finishTask read land in between.
+ *
+ * Translation jobs are keyed by their source book. Deleting the source removes
+ * those jobs and their chapters; a derived translated EPUB is a normal `books`
+ * row, so it survives with a dangling `derivedFrom`. Deleting the derived book
+ * never touches the job history, because the job's key is the source id.
  */
 import { all, allByIndex, del, delMany, get } from '../db';
+import { deleteJobsForBook } from '../translation/store';
 import { withBookLock } from './book-lock';
-import { removeBookSettings } from './library';
+import { removeBookGroups, removeBookSettings } from './library';
 
 export interface DeleteSummary {
   bookmarks: number;
   notes: number;
+  /** Note groups scoped to the book; their notes were already cascaded above. */
+  groups: number;
   chunks: number;
   threads: number;
   messages: number;
   /** Agent tasks scoped to the book. */
   tasks: number;
+  /** Translation jobs whose source is this book. */
+  translationJobs: number;
+  /** Chapter rows belonging to those jobs. */
+  translationChapters: number;
   /** Bookmarks + notes, the number a reader thinks of as "saved items". */
   artifacts: number;
 }
@@ -75,17 +87,29 @@ export async function deleteBookCascade(bookId: string): Promise<DeleteSummary> 
       ownedThreads.map((thread) => thread.id),
     );
 
+    // Jobs hang off the book they read from, not off a derived book. A built
+    // translated EPUB is an ordinary `books` row and is not in this lookup, so
+    // it survives with a dangling `derivedFrom`. Deleting that derived book in
+    // turn never reaches here, because the job is keyed by the source.
+    const translation = await deleteJobsForBook(bookId);
+
     if (progress) await del('progress', bookId);
     await removeBookSettings(bookId);
+    // Group rows are their own store; their notes are already gone above, so
+    // this only removes the group metadata.
+    const groups = await removeBookGroups(bookId);
     await del('books', bookId);
 
     return {
       bookmarks: bookmarks.length,
       notes: notes.length,
+      groups,
       chunks: chunks.length,
       threads: ownedThreads.length,
       messages: messages.length,
       tasks: tasks.length,
+      translationJobs: translation.jobs,
+      translationChapters: translation.chapters,
       artifacts: bookmarks.length + notes.length,
     };
   });
