@@ -18,7 +18,9 @@ export const MAX_BUFFERED_JSON = 2 * 1_048_576;
 /**
  * Every provider request goes through this wrapper. `redirect: 'error'` is a
  * security control, not a preference: a cross-origin 302 must never be allowed
- * to forward `Authorization`, `x-api-key` or `x-goog-api-key`.
+ * to forward `Authorization`, `x-api-key` or `x-goog-api-key`. The hosted
+ * gateway transport (`src/lib/ai/transport.ts`) reuses it so the no-redirect
+ * rule is defined once.
  */
 export function providerFetch(
   input: RequestInfo | URL,
