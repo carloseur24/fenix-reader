@@ -232,6 +232,12 @@ export interface Bookmark {
   bookId: string;
   /** EPUB CFI. Required by the contract; PDF bookmarks pass '' and set `page`. */
   cfi: string;
+  /**
+   * The EPUB CFI *range* when the bookmark was made from a selected word or
+   * section. The reader underlines this range persistently. Point/page
+   * bookmarks omit it and paint no mark.
+   */
+  cfiRange?: string;
   page?: number;
   chapterLabel: string;
   excerpt: string;
