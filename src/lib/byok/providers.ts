@@ -266,6 +266,17 @@ export function isProviderId(value: unknown): value is ProviderId {
 }
 
 /**
+ * Normalise a provider id coming from untrusted storage or the public build
+ * env. Unknown, empty and non-string values are `null`; callers keep their own
+ * default instead of silently guessing a provider.
+ */
+export function resolveProviderId(value: unknown): ProviderId | null {
+  if (typeof value !== 'string') return null;
+  const id = value.trim().toLowerCase();
+  return isProviderId(id) ? id : null;
+}
+
+/**
  * Trim slashes and reject a bare path. `localhost:11434` (no scheme) is a
  * common paste, so http is assumed for loopback and https for everything else.
  */
