@@ -1,0 +1,68 @@
+---
+/**
+ * Shared shell for the public legal and support pages.
+ *
+ * These routes are marketing-adjacent, not app routes: no auth control is
+ * required, the canonical URL comes from `PUBLIC_SITE_URL`, and the text is
+ * English by design (the Spanish landing links to these English pages). The
+ * layout deliberately keeps ordinary anchors, so the pages stay usable in the
+ * Android TWA: only purchase surfaces are guarded there.
+ */
+import AppShell from '../../layouts/AppShell.astro';
+import './legal.css';
+
+interface Props {
+  /** Document title, e.g. `Privacy policy · fenixReader`. */
+  title: string;
+  description: string;
+  /** Route path, used to build the canonical URL, e.g. `/privacy`. */
+  path: string;
+  /** Visible page heading. */
+  heading: string;
+  /** Optional version/status line shown under the heading. */
+  updated?: string;
+}
+
+const { title, description, path, heading, updated } = Astro.props;
+
+const SITE_ORIGIN = (
+  import.meta.env.PUBLIC_SITE_URL ||
+  Astro.site?.origin ||
+  'https://fenix-reader.sonderbox.cloud'
+).replace(/\/+$/, '');
+const canonical = `${SITE_ORIGIN}${path}`;
+---
+
+<AppShell
+  title={title}
+  description={description}
+  translate={false}
+  skipLabel="Skip to content"
+  homeLabel="fenixReader home"
+  brandHref="/"
+>
+  <Fragment slot="meta">
+    <link rel="canonical" href={canonical} />
+  </Fragment>
+
+  <div class="legal-page">
+    <header class="legal-page__head">
+      <p class="legal-page__eyebrow">fenixReader</p>
+      <h1 class="legal-page__title">{heading}</h1>
+      {updated ? <p class="legal-page__updated">{updated}</p> : null}
+    </header>
+
+    <slot />
+
+    <footer class="legal-page__footer">
+      <nav aria-label="Legal and support">
+        <ul class="legal-page__links">
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/terms">Terms</a></li>
+          <li><a href="/support">Support</a></li>
+          <li><a href="/">Home</a></li>
+        </ul>
+      </nav>
+    </footer>
+  </div>
+</AppShell>
