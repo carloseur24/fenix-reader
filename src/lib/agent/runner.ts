@@ -23,12 +23,13 @@
  * nothing.
  */
 
-import { artifactRefLabel, loadArtifacts, resolveArtifactRefs } from '../artifacts';
+import { getAiConfig } from '../ai/config';
+import { artifactRefLabel, listGroups, loadArtifacts, resolveArtifactRefs } from '../artifacts';
 import { isByokError } from '../byok/errors';
 import { requireProviderKey } from '../byok/keys';
 import { baseUrlFor, loadPrefs, modelFor } from '../byok/prefs';
 import { requireProvider } from '../byok/providers';
-import { proxyEnabled, streamChat } from '../byok/stream';
+import { proxyEnabled, streamChat, type StreamSummary } from '../byok/stream';
 import {
   appendAssistantMessage,
   appendUserMessage,
@@ -36,17 +37,25 @@ import {
   loadMessages,
   threadIdFor,
 } from '../byok/threads';
-import type { BookRecord } from '../contracts';
-import { del, get } from '../db';
+import type { BookRecord, ChatMessage, SelectionQuote } from '../contracts';
+import { del, get, put } from '../db';
 import { withBookLock } from '../storage/book-lock';
 import { newId } from '../storage/id';
 import { truncateText } from '../study/text';
 import { loadOutline } from '../study/outline';
 import { buildStepContext, type StepContextResult } from './context';
 import { extractJsonObject, resolveAgentCitations } from './json';
+import { resolveGoalGroups } from './mentions';
 import { planTask } from './planner';
 import { briefFor, getSkill } from './registry';
-import { deleteTask, listTasks, loadTask, resumableTasks, saveTask } from './store';
+import {
+  deleteTask,
+  listTasks,
+  loadTask,
+  normalizeTaskSelection,
+  resumableTasks,
+  saveTask,
+} from './store';
 import {
   MAX_CALLS,
   MAX_STEPS,
@@ -96,6 +105,7 @@ function cloneTask(task: AgentTask): AgentTask {
   return {
     ...task,
     refs: [...task.refs],
+    ...(task.selection ? { selection: { ...task.selection } } : {}),
     steps: task.steps.map((step) => ({
       ...step,
       citations: step.citations.map((citation) => ({ ...citation })),
@@ -256,6 +266,9 @@ interface ReadyResult {
 
 /** Check the provider, model and key before a task spends a call. */
 async function providerReady(): Promise<ReadyResult> {
+  // Hosted mode has no reader key or model: the gateway owns both.
+  if (getAiConfig().mode === 'hosted') return { ok: true };
+
   try {
     const prefs = await loadPrefs();
     const provider = requireProvider(prefs.provider);
@@ -313,17 +326,83 @@ export function hasUnfinishedEnvelope(text: string): boolean {
 }
 
 /**
- * One streaming call. The plaintext key lives only in this function; it is
- * released in `finally` as soon as the stream ends or fails.
- *
- * The iterator is advanced by hand so the generator's return value
+ * Advance a stream by hand so the generator's return value
  * (`{ finishReason, incomplete }`) is not discarded: a cut reply must not be
  * stored as a complete step.
+ */
+async function collectReply(
+  stream: AsyncGenerator<string, StreamSummary, void>,
+  onDelta?: (delta: string) => void,
+): Promise<ModelReply> {
+  let text = '';
+  const iterator = stream[Symbol.asyncIterator]();
+  let summary: StreamSummary | undefined;
+  let finished = false;
+
+  try {
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done) {
+        summary = next.value;
+        finished = true;
+        break;
+      }
+
+      const delta = next.value;
+      text += delta;
+      if (onDelta) {
+        try {
+          onDelta(delta);
+        } catch {
+          // Rendering a delta is best-effort; the call must keep going.
+        }
+      }
+    }
+  } finally {
+    if (!finished) {
+      // An abort or a throw must still close the generator so its own
+      // `finally` releases the key and the response body.
+      try {
+        await iterator.return?.(undefined as never);
+      } catch {
+        // The original error, if any, is the one worth reporting.
+      }
+    }
+  }
+
+  const finishReason =
+    typeof summary?.finishReason === 'string' ? summary.finishReason : null;
+  return {
+    text,
+    // A token-cap stop is a cut reply even though the socket closed cleanly.
+    incomplete:
+      summary?.incomplete === true || isTruncatedFinishReason(finishReason),
+    finishReason,
+  };
+}
+
+/**
+ * One streaming call. In `hosted` the gateway owns the key and model; in
+ * `byok` the plaintext key lives only in this function and is released in
+ * `finally` as soon as the stream ends or fails.
  */
 async function callModel(
   request: AgentCallRequest,
   onDelta?: (delta: string) => void,
 ): Promise<ModelReply> {
+  if (getAiConfig().mode === 'hosted') {
+    return collectReply(
+      streamChat({
+        messages: [{ role: 'user', content: request.prompt }],
+        system: request.system,
+        temperature: 0.4,
+        mode: 'chat',
+        ...(request.signal ? { signal: request.signal } : {}),
+      }),
+      onDelta,
+    );
+  }
+
   const prefs = await loadPrefs();
   const provider = requireProvider(prefs.provider);
   const model = modelFor(prefs, provider.id).trim();
@@ -335,67 +414,25 @@ async function callModel(
   try {
     apiKey = await requireProviderKey(provider);
 
-    let text = '';
     // A deployed build can give `custom` a same-origin route (`/api/chat`)
     // when the upstream gateway refuses the browser preflight. Other
     // providers keep their direct path, which already passes CORS.
     const useProxy = provider.id === 'custom' && proxyEnabled();
-    const stream = streamChat({
-      provider: provider.id,
-      model,
-      apiKey,
-      ...(baseUrl ? { baseUrl } : {}),
-      ...(useProxy ? { useProxy: true } : {}),
-      messages: [{ role: 'user', content: request.prompt }],
-      system: request.system,
-      temperature: 0.4,
-      ...(request.signal ? { signal: request.signal } : {}),
-    });
-
-    const iterator = stream[Symbol.asyncIterator]();
-    let summary: { finishReason?: string | null; incomplete?: boolean } | undefined;
-    let finished = false;
-
-    try {
-      for (;;) {
-        const next = await iterator.next();
-        if (next.done) {
-          summary = next.value;
-          finished = true;
-          break;
-        }
-
-        const delta = next.value;
-        text += delta;
-        if (onDelta) {
-          try {
-            onDelta(delta);
-          } catch {
-            // Rendering a delta is best-effort; the call must keep going.
-          }
-        }
-      }
-    } finally {
-      if (!finished) {
-        // An abort or a throw must still close the generator so its own
-        // `finally` releases the key and the response body.
-        try {
-          await iterator.return?.(undefined as never);
-        } catch {
-          // The original error, if any, is the one worth reporting.
-        }
-      }
-    }
-
-    const finishReason =
-      typeof summary?.finishReason === 'string' ? summary.finishReason : null;
-    return {
-      text,
-      // A token-cap stop is a cut reply even though the socket closed cleanly.
-      incomplete:
-        summary?.incomplete === true || isTruncatedFinishReason(finishReason),
-      finishReason,
-    };
+    return await collectReply(
+      streamChat({
+        provider: provider.id,
+        model,
+        apiKey,
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(useProxy ? { useProxy: true } : {}),
+        messages: [{ role: 'user', content: request.prompt }],
+        system: request.system,
+        temperature: 0.4,
+        mode: 'chat',
+        ...(request.signal ? { signal: request.signal } : {}),
+      }),
+      onDelta,
+    );
   } finally {
     apiKey = null;
   }
@@ -420,13 +457,35 @@ function uniqueRefs(refs: readonly string[]): string[] {
 }
 
 /**
+ * Attach the quote to the user message `threads` just wrote. `threads` owns
+ * the row shape and the thread title; this second whole-row put only adds the
+ * optional selection, and a failed attach costs the quote, never the goal.
+ */
+async function attachMessageSelection(
+  message: ChatMessage | undefined,
+  selection: SelectionQuote | undefined,
+): Promise<void> {
+  if (!message || !selection) return;
+  try {
+    await put('messages', { ...message, selection });
+  } catch {
+    // The task row still carries the quote and the goal is already saved.
+  }
+}
+
+/**
  * Create and queue a task for one goal. The user message is written before the
  * provider check, so a paused task still has the reader's words in the thread.
+ *
+ * `selection` is the active reader selection, when the goal was asked from
+ * one. It is copied onto the task and the user message, then only ever read
+ * through `AgentTask.selection`.
  */
 export async function start(
   bookId: string,
   goal: string,
   refs: readonly string[] = [],
+  selection?: SelectionQuote,
 ): Promise<AgentTask> {
   const cleanBook = bookId.trim();
   const cleanGoal = goal.trim();
@@ -439,6 +498,17 @@ export async function start(
     throw new Error('The library could not be read. Try again when storage is available.');
   }
 
+  // A quote from another book is not evidence for this task.
+  const normalizedSelection = normalizeTaskSelection(selection);
+  const taskSelection =
+    normalizedSelection && normalizedSelection.bookId === cleanBook
+      ? normalizedSelection
+      : undefined;
+
+  // `@slug` mentions are resolved once, against this book's groups. A storage
+  // failure degrades to no groups; an unknown slug never blocks the send.
+  const mentions = await resolveGoalGroups(cleanBook, cleanGoal);
+
   const now = Date.now();
   const task: AgentTask = {
     id: newId('task'),
@@ -446,6 +516,8 @@ export async function start(
     threadId: threadIdFor(cleanBook),
     goal: cleanGoal,
     refs: uniqueRefs(refs),
+    ...(mentions.groupIds.length > 0 ? { groupIds: mentions.groupIds } : {}),
+    ...(taskSelection ? { selection: taskSelection } : {}),
     status: 'planning',
     steps: [],
     calls: 0,
@@ -457,7 +529,10 @@ export async function start(
 
   // If this write fails, nothing has been created and the caller may retry.
   await saveTask(task);
-  await appendUserMessage(cleanBook, cleanGoal, { taskId: task.id }).catch(() => undefined);
+  const userMessage = await appendUserMessage(cleanBook, cleanGoal, {
+    taskId: task.id,
+  }).catch(() => undefined);
+  await attachMessageSelection(userMessage, taskSelection);
 
   emit('task', task);
 
@@ -839,15 +914,30 @@ async function planSteps(
     return null;
   }
 
-  const [artifacts, previous] = await Promise.all([
+  const [artifacts, previous, groupRows] = await Promise.all([
     loadArtifacts(task.bookId).catch(() => ({ bookmarks: [], notes: [] })),
     listTasks(task.bookId).catch(() => []),
+    listGroups(task.bookId).catch(() => []),
   ]);
 
   const resolved = resolveArtifactRefs(task.refs, artifacts).resolved;
   const refs = resolved.map((artifact) => ({
     id: artifact.id,
     label: artifactRefLabel(artifact.id, artifact),
+  }));
+
+  // The planner may choose `recall-group`, so it needs the available handles
+  // and their sizes. Names and counts only: no note body reaches planning.
+  const noteCounts = new Map<string, number>();
+  for (const note of artifacts.notes) {
+    const groupId = typeof note.groupId === 'string' ? note.groupId.trim() : '';
+    if (!groupId) continue;
+    noteCounts.set(groupId, (noteCounts.get(groupId) ?? 0) + 1);
+  }
+  const groups = groupRows.map((group) => ({
+    name: group.name,
+    slug: group.slug,
+    noteCount: noteCounts.get(group.id) ?? 0,
   }));
 
   const history = previous
@@ -877,6 +967,8 @@ async function planSteps(
         goal: task.goal,
         book: bookMeta(book),
         refs,
+        ...(task.selection ? { selection: task.selection } : {}),
+        groups,
         history,
       },
       (request) =>
