@@ -1,0 +1,464 @@
+/* ==========================================================================
+   Markdown editor — full-screen, in-place editing for Markdown books
+   --------------------------------------------------------------------------
+   The island is a native modal `<dialog>`, so the reader and the rail are
+   behind the top layer, not under a second scroll container. Every colour
+   comes from the theme tokens; the preview iframe gets its own copy because
+   a sandboxed document cannot read the parent's custom properties.
+   ========================================================================== */
+
+.md-editor {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+.md-editor::backdrop {
+  background: var(--paper);
+}
+
+.md-editor__shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Header
+   -------------------------------------------------------------------------- */
+
+.md-editor__head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: max(12px, env(safe-area-inset-top, 0px)) clamp(12px, 3vw, 24px) 12px;
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper);
+}
+
+.md-editor__identity {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.md-editor__kicker {
+  margin: 0 0 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.md-editor__title {
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-editor__dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-editor__dirty::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.md-editor__dirty[data-md-dirty='true'] {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.md-editor__dirty[data-md-dirty='true']::before {
+  background: var(--accent);
+}
+
+.md-editor__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.md-editor__button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.md-editor__button:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.md-editor__button:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: var(--focus-offset);
+}
+
+.md-editor__button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.md-editor__button--primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.md-editor__button--primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.md-editor__button--danger {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.md-editor__button--danger:hover:not(:disabled) {
+  background: var(--accent-text);
+  border-color: var(--accent-text);
+  color: var(--paper);
+}
+
+/* --------------------------------------------------------------------------
+   Tabs (phones only)
+   -------------------------------------------------------------------------- */
+
+.md-editor__tabs {
+  display: none;
+  flex: none;
+  gap: 0;
+  padding: 0 clamp(12px, 3vw, 24px);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+}
+
+.md-editor__tab {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.md-editor__tab[aria-selected='true'] {
+  border-bottom-color: var(--accent-text);
+  color: var(--ink);
+}
+
+.md-editor__tab:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+/* --------------------------------------------------------------------------
+   Panes
+   -------------------------------------------------------------------------- */
+
+.md-editor__panes {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.md-editor__pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.md-editor__pane--preview {
+  border-left: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+}
+
+.md-editor__textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 20px clamp(16px, 3vw, 28px) 40px;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow: auto;
+  resize: none;
+}
+
+.md-editor__textarea:focus {
+  outline: none;
+}
+
+.md-editor__textarea:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.md-editor__preview {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--paper);
+}
+
+/* --------------------------------------------------------------------------
+   Footer
+   -------------------------------------------------------------------------- */
+
+.md-editor__foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 9px clamp(12px, 3vw, 24px) max(9px, env(safe-area-inset-bottom, 0px));
+  border-top: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+.md-editor__hint,
+.md-editor__shortcut {
+  margin: 0;
+}
+
+.md-editor__hint {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.md-editor__shortcut {
+  flex: 0 1 auto;
+  color: var(--ink-soft);
+}
+
+.md-editor__error {
+  flex: 1 1 100%;
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent-text);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.md-editor__saved {
+  flex: 1 1 100%;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   Discard confirmation
+   -------------------------------------------------------------------------- */
+
+.md-editor__confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px));
+  background: rgba(4, 11, 26, 0.46);
+}
+
+.md-editor__confirm-card {
+  width: min(440px, 100%);
+  padding: 22px;
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 18px 48px rgba(4, 11, 26, 0.24);
+}
+
+.md-editor__confirm-title {
+  margin: 0 0 8px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.md-editor__confirm-body {
+  margin: 0 0 20px;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.md-editor__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* --------------------------------------------------------------------------
+   No page scroll while the editor owns the screen
+   -------------------------------------------------------------------------- */
+
+body.md-editor-open {
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Phones: one pane at a time, full-screen, safe-area footer
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 820px) {
+  .md-editor__head {
+    gap: 10px;
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-bottom: 10px;
+  }
+
+  .md-editor__title {
+    font-size: var(--text-lg);
+  }
+
+  .md-editor__actions {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .md-editor__actions .md-editor__button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .md-editor__tabs {
+    display: flex;
+  }
+
+  .md-editor__panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .md-editor__pane {
+    display: none;
+  }
+
+  .md-editor__pane[data-active='true'] {
+    display: flex;
+  }
+
+  .md-editor__pane--preview {
+    border-left: 0;
+  }
+
+  .md-editor__textarea {
+    /* iOS does not zoom a 16px field; a smaller monospace is unreadable. */
+    font-size: 16px;
+    padding: 16px 16px 32px;
+  }
+
+  .md-editor__foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .md-editor__shortcut {
+    flex: 1 1 100%;
+  }
+
+  /* Keep the discard prompt above an open software keyboard. */
+  .md-editor__confirm {
+    place-items: start center;
+    padding-top: max(12vh, 24px);
+  }
+}
