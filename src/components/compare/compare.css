@@ -1,0 +1,993 @@
+/* ==========================================================================
+   Compare workspace
+   --------------------------------------------------------------------------
+   The stage is a full-height flex column: toolbar, optional mobile tabs, then
+   the pane grid. Only a pane body scrolls. The page itself never grows a
+   scrollbar, so desktop panes keep their own reading positions.
+
+   Desktop (>= 1024 px): two or three panes side by side.
+   Below 1024 px: the same mounted panes, one visible at a time through tabs.
+   ========================================================================== */
+
+.compare-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+/* Toolbar ----------------------------------------------------------------- */
+
+.compare-toolbar {
+  display: grid;
+  flex: none;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--gutter);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper);
+}
+
+.compare-toolbar__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  min-width: 0;
+}
+
+.compare-toolbar__titles {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.compare-toolbar__kicker {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.compare-toolbar__title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  min-width: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-toolbar__count {
+  flex: none;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.compare-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+/* Link movement is a real switch, not a styled checkbox: the track and the
+   knob are decorative, the button owns `aria-checked`. */
+.compare-switch {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compare-switch__track {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper-sunk);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.compare-switch__knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.compare-switch[aria-checked='true'] .compare-switch__track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.compare-switch[aria-checked='true'] .compare-switch__knob {
+  background: var(--accent-ink);
+  transform: translateX(18px);
+}
+
+.compare-toolbar__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.compare-toolbar__close:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.compare-toolbar__close-icon {
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+/* Details is the same bordered pill as "Back to single book"; it toggles the
+   hint and the pane-chip row so the always-visible row stays one line. */
+.compare-toolbar__details {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compare-toolbar__details:hover {
+  border-color: var(--ink);
+}
+
+.compare-toolbar__details-icon {
+  font-size: var(--text-xs);
+  line-height: 1;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.compare-toolbar__details[aria-expanded='true'] .compare-toolbar__details-icon {
+  transform: rotate(180deg);
+}
+
+/*
+ * `display: grid` below would otherwise defeat the `hidden` attribute, so the
+ * `[hidden]` rule is mandatory. Collapsed on first render at every width.
+ */
+.compare-toolbar__details-region {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.compare-toolbar__details-region[hidden] {
+  display: none;
+}
+
+.compare-toolbar__hint {
+  max-width: 78ch;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+/* One chip per book. The list scrolls horizontally rather than wrapping into
+   four rows on a phone; every control stays 44 px. */
+.compare-toolbar__panes {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 2px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.compare-toolbar__pane {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: min(26rem, 85vw);
+  min-height: 44px;
+  padding: 2px 2px 2px var(--space-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-sunk);
+}
+
+.compare-toolbar__pane-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 0;
+}
+
+.compare-toolbar__pane-title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-toolbar__pane-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-2xs);
+  line-height: 1.2;
+}
+
+.compare-toolbar__kind {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.compare-toolbar__primary {
+  overflow: hidden;
+  max-width: 12rem;
+  padding-left: var(--space-2);
+  border-left: var(--hairline) solid var(--rule);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pane driving linked movement. A visible twin of the polite live-region
+   announcement, so sighted and screen-reader users get the same source. */
+.compare-toolbar__pane[data-source='true'] {
+  border-color: var(--accent);
+}
+
+.compare-toolbar__source {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.compare-toolbar__follow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-left: var(--hairline) solid var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.compare-toolbar__follow:hover {
+  color: var(--ink);
+}
+
+.compare-toolbar__follow[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.compare-toolbar__follow-dot {
+  width: 8px;
+  height: 8px;
+  border: var(--hairline) solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.compare-toolbar__follow[aria-pressed='true'] .compare-toolbar__follow-dot {
+  border-color: var(--accent-text);
+  background: var(--accent-text);
+}
+
+.compare-toolbar__remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-left: var(--hairline) solid var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.compare-toolbar__remove:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.compare-toolbar__pane--add {
+  padding: 2px;
+  border-style: dashed;
+  background: transparent;
+}
+
+.compare-toolbar__add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.compare-toolbar__add:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.compare-toolbar__add:disabled {
+  color: var(--ink-soft);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.compare-toolbar__add-icon {
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.compare-toolbar__pane--limit {
+  padding: 0 var(--space-3);
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-2xs);
+  line-height: 1.35;
+}
+
+/* Mobile tabs ------------------------------------------------------------- */
+
+.compare-tabs {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  scrollbar-width: thin;
+}
+
+/* Phase 4: one tab per book on a phone. Each tab carries the title, format and
+   sampled progress, and switching tabs only toggles `hidden` — the pane stays
+   mounted, so its CFI, page and scroll offset survive. */
+.compare-tab {
+  appearance: none;
+  display: grid;
+  flex: 1 0 auto;
+  align-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px var(--space-3);
+  border: 0;
+  border-right: var(--hairline) solid var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  text-align: left;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+.compare-tab:last-child {
+  border-right: 0;
+}
+
+.compare-tab:hover:not([aria-selected='true']) {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.compare-tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.compare-tab__title {
+  overflow: hidden;
+  max-width: 18rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-tab__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  opacity: 0.82;
+}
+
+.compare-tab__kind {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.compare-tab__progress {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pane grid --------------------------------------------------------------- */
+
+.compare-panes {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--hairline);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.compare-panes[data-columns='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.compare-panes[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.compare-panes[data-columns='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.compare-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.compare-pane[hidden] {
+  display: none;
+}
+
+.compare-pane__header {
+  flex: none;
+  min-width: 0;
+}
+
+.compare-pane__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.compare-pane__body > * {
+  min-width: 0;
+}
+
+/* Loading / error / empty ------------------------------------------------- */
+
+.compare-pane__state {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: min(100%, 44ch);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+.compare-pane__state-kicker {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.compare-pane__state-title {
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+
+.compare-pane__state-body {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.compare-pane__state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.compare-pane__state-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.compare-pane__state-action:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.compare-pane__state-action--solid {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.compare-pane__state-action--solid:hover {
+  border-color: var(--accent-text);
+  background: var(--accent-text);
+  color: var(--paper);
+}
+
+.compare-pane__skeleton {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 28rem;
+}
+
+.compare-pane__skeleton-line {
+  display: block;
+  height: 10px;
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+  animation: compare-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.compare-pane__skeleton-line--short {
+  width: 62%;
+}
+
+@keyframes compare-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Whole-stage empty state ------------------------------------------------- */
+
+.compare-stage--empty {
+  justify-content: center;
+  overflow: auto;
+}
+
+.compare-empty {
+  display: grid;
+  gap: var(--space-3);
+  width: min(100%, 52ch);
+  margin: auto;
+  padding: var(--space-6) var(--gutter);
+}
+
+.compare-empty__kicker {
+  color: var(--ink-soft);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.compare-empty__title {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+}
+
+.compare-empty__body {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.compare-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.compare-empty__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.compare-empty__action:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.compare-empty__action--solid {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.compare-empty__action--solid:hover {
+  border-color: var(--accent-text);
+  background: var(--accent-text);
+  color: var(--paper);
+}
+
+/* Phase 2: compact reader panes ------------------------------------------ */
+
+/*
+ * A malformed `?compare=` keeps the single reader and adds one sentence. It is
+ * normal flow, not an overlay, so the reader below keeps its full height.
+ */
+.compare-invalid {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--gutter);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+/* The mounted reader owns the pane; the stage body must not become a second
+   page scroller around it. */
+.app--reader .compare-pane__body > .rr-epub,
+.app--reader .compare-pane__body > .pdf-reader {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Compact header: title, chapter/page label, page nav and remove. It never
+   portals, so it is laid out as one row inside the pane column. The reader
+   route normally turns the EPUB/PDF bar into a fixed dock or a phone sheet;
+   these stronger selectors keep a compact pane's header in its own flow. */
+.app--reader .compare-pane .reader-pane-bar {
+  display: flex;
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  width: auto;
+  min-height: 44px;
+  max-height: none;
+  padding: var(--space-1) var(--space-2);
+  overflow: visible;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: var(--paper-sunk);
+  box-shadow: none;
+  backdrop-filter: none;
+  transition: none;
+}
+
+.app--reader .compare-pane .reader-pane-bar__start {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app--reader .compare-pane .reader-pane-bar .rr-epub__book,
+.app--reader .compare-pane .reader-pane-bar .pdf-bar__book {
+  display: block;
+}
+
+/* The icon is enough in a narrow pane; the accessible name stays on the
+   button. */
+.app--reader .compare-pane .reader-pane-bar .rr-epub__tool-label {
+  display: none;
+}
+
+.app--reader .compare-pane .reader-pane-bar .rr-epub__title,
+.app--reader .compare-pane .reader-pane-bar .pdf-bar__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.app--reader .compare-pane .reader-pane-bar .rr-epub__chapter,
+.app--reader .compare-pane .reader-pane-bar .pdf-bar__page {
+  font-size: var(--text-xs);
+}
+
+.app--reader .compare-pane .reader-pane-bar__scale {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.app--reader .compare-pane .reader-pane-bar__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.app--reader .compare-pane .reader-pane-bar__remove {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+/* Docked full bar (primary compare pane): the reader route turns this bar into
+   a floating dock on desktop and a hidden sheet on phones. Inside a compare
+   pane it is a static header at the top of its own column; the pane keeps the
+   full chrome and the global ReaderHandle, only the positioning changes. */
+.app--reader .compare-pane .rr-epub__bar,
+.app--reader .compare-pane .pdf-bar {
+  display: flex;
+  position: static;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: auto;
+  min-height: 44px;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  overflow: visible;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  border-radius: 0;
+  background: var(--paper-sunk);
+  box-shadow: none;
+  backdrop-filter: none;
+  transition: none;
+}
+
+.app--reader .compare-pane .reader-bar__center {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.app--reader .compare-pane .pdf-bar__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app--reader .compare-pane .pdf-bar__head,
+.app--reader .compare-pane .rr-epub__bar-start {
+  min-width: 0;
+}
+
+.pdf-btn--info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+  opacity: 0.75;
+}
+
+.pdf-btn--info:hover {
+  opacity: 1;
+}
+
+/* Responsive -------------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  /* One column even though the stage still carries data-columns for the
+     desktop rules above (equal specificity, later wins). */
+  .compare-panes[data-columns] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare-toolbar__titles {
+    display: grid;
+    gap: 2px;
+  }
+
+  .compare-toolbar__title {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 639px) {
+  .compare-toolbar {
+    gap: 6px;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .compare-toolbar__head {
+    gap: var(--space-2);
+  }
+
+  .compare-toolbar__actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .compare-toolbar__pane {
+    max-width: 92vw;
+  }
+
+  .compare-tab__title {
+    max-width: 52vw;
+  }
+
+  .compare-pane__state {
+    padding: var(--space-5) var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compare-pane__skeleton-line {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .compare-switch__track,
+  .compare-switch__knob {
+    transition: none;
+  }
+
+  .compare-toolbar__details-icon {
+    transition: none;
+  }
+}
