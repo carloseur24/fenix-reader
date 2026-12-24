@@ -18,6 +18,7 @@ import type { CSSProperties } from 'react';
 import { useT, type MessageKey } from '../../i18n';
 import type {
   Appearance,
+  Bookmark,
   BookRecord,
   ReaderHandle,
   ReaderLocation,
@@ -25,7 +26,13 @@ import type {
 } from '../../lib/contracts';
 import { DEFAULT_APPEARANCE } from '../../lib/contracts';
 import { dispatchSelection } from '../../lib/artifacts/bridge';
-import { extractSurroundingSentence, normalizeSelection } from '../../lib/selection';
+import { listBookmarks } from '../../lib/artifacts';
+import { onArtifactsChanged } from '../chat/bridge/events';
+import {
+  extractSurroundingSentence,
+  isEpubCfi,
+  normalizeSelection,
+} from '../../lib/selection';
 import {
   activeTocEntry,
   clampPercent,
@@ -639,6 +646,8 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
   const tocOpenRef = useRef(false);
   const chapterLabelRef = useRef('');
   const annotationRangesRef = useRef<Map<string, string>>(new Map());
+  const bookmarkRangesRef = useRef<Map<string, string>>(new Map());
+  const syncBookmarksRef = useRef<() => void>(() => {});
   const lastLocationRef = useRef<EpubLocation | null>(null);
   const locationsReadyRef = useRef(false);
   const positionCfiRef = useRef<string | null>(null);
@@ -668,8 +677,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
   const appliedViewRef = useRef<ViewPrefs | null>(null);
   /** What the live rendition actually built: fixed pagination or scroll. */
   const [effectiveFlow, setEffectiveFlow] = useState<ReaderFlow>('fixed');
-  /** A swipe on the stage must not be read again as a tap in the edge zone. */
-  const suppressTapRef = useRef(0);
+  /** A swipe on the stage must not be read again as a click in the edge zone. */
   /** Latest translator, for long-lived effects that must not re-run on a locale change. */
   const translateRef = useRef(t);
   translateRef.current = t;
@@ -1581,6 +1589,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         window.removeEventListener('rr:unannotate', handleUnannotate);
       }
       annotationRangesRef.current.clear();
+      bookmarkRangesRef.current.clear();
 
       // Book.destroy() destroys its rendition too; only call it directly if the
       // book never finished opening.
@@ -1631,7 +1640,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       applySwipeSurface(contents, viewPrefsRef.current);
 
       let gestureStart: { x: number; y: number; at: number; id: number } | null = null;
-      let suppressClickUntil = 0;
       let frameTimer = 0;
 
       const frameElement = (): HTMLElement | null => {
@@ -1692,44 +1700,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         if (!direction) return;
         keyboard.preventDefault();
         void turn(direction);
-      };
-
-      const onClick = (event: Event): void => {
-        const click = event as MouseEvent;
-        if (click.defaultPrevented || click.button !== 0) return;
-        if (typeof performance !== 'undefined' && performance.now() < suppressClickUntil) return;
-
-        const target = click.target as Element | null;
-        if (
-          target &&
-          typeof target.closest === 'function' &&
-          target.closest(
-            'a, button, input, textarea, select, label, [contenteditable="true"], [role="textbox"]',
-          )
-        ) {
-          return;
-        }
-
-        const selection = win.getSelection?.();
-        if (selection && selection.toString().trim()) return;
-        if (tocOpenRef.current) return;
-        // Edge taps are a horizontal affordance. Vertical fixed pages use
-        // swipes/keys; continuous reading uses native scrolling.
-        const prefs = viewPrefsRef.current;
-        if (prefs.flow !== 'fixed' || prefs.direction !== 'horizontal') return;
-
-        const width = doc.documentElement?.clientWidth || win.innerWidth || 0;
-        if (width <= 0) return;
-        const rect = doc.documentElement.getBoundingClientRect();
-        const x = click.clientX - rect.left;
-
-        if (x < width * 0.15) {
-          click.preventDefault();
-          void turn('prev');
-        } else if (x > width * 0.85) {
-          click.preventDefault();
-          void turn('next');
-        }
       };
 
       const onPointerDown = (event: Event): void => {
@@ -1796,8 +1766,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         );
         snapFrameBack();
         if (!direction) return;
-        // A touch swipe can still synthesise a click on the edge tap zone.
-        suppressClickUntil = now + 500;
         void turn(direction);
       };
 
@@ -1807,7 +1775,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       };
 
       doc.addEventListener('keydown', onKeyDown, true);
-      doc.addEventListener('click', onClick, true);
       // Pointer events, not touch-only: this also works in desktop touch
       // emulation and leaves mouse drags alone via the primary-button guard.
       doc.addEventListener('pointerdown', onPointerDown, { passive: true });
@@ -2116,6 +2083,8 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         const activeRendition = makeRendition(initialFlowOption, initialSpreadOption);
         rendition = activeRendition;
         renditionRef.current = activeRendition;
+        bookmarkRangesRef.current.clear();
+        syncBookmarksRef.current();
 
         // Phase 9's note/highlight bridge. One pair of window listeners for the
         // life of the book; the rendition they target changes on a rebuild.
@@ -2216,6 +2185,8 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             const active = makeRendition(nextFlowOption, nextSpreadOption);
             rendition = active;
             renditionRef.current = active;
+            bookmarkRangesRef.current.clear();
+            syncBookmarksRef.current();
 
             // Appearance is a separate system: re-apply the live panel values
             // to the fresh rendition instead of trusting the boot-time copy.
@@ -2550,6 +2521,76 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
   /* Page lifecycle and chrome                                        */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * Stored bookmarks with a CFI range are underlined for the life of the
+   * book. Point/page bookmarks have no range and paint nothing. The canonical
+   * list is IndexedDB; `rr:artifacts-changed` reloads after create/delete.
+   */
+  useEffect(() => {
+    if (chrome !== 'full') return undefined;
+
+    let cancelled = false;
+    let token = 0;
+
+    const sync = (): void => {
+      const rendition = renditionRef.current;
+      if (!rendition?.annotations?.underline) return;
+      const currentToken = ++token;
+      void listBookmarks(book.id)
+        .then((rows) => {
+          if (
+            cancelled ||
+            currentToken !== token ||
+            renditionRef.current !== rendition
+          ) {
+            return;
+          }
+          const desired = new Map<string, string>();
+          for (const row of rows as Bookmark[]) {
+            const range = typeof row.cfiRange === 'string' ? row.cfiRange.trim() : '';
+            if (row.id && range && isEpubCfi(range)) desired.set(row.id, range);
+          }
+          for (const [id, cfi] of bookmarkRangesRef.current) {
+            if (desired.get(id) === cfi) continue;
+            try {
+              rendition.annotations.remove(cfi, 'underline');
+            } catch {
+              // The mark may belong to a section already unloaded.
+            }
+            bookmarkRangesRef.current.delete(id);
+          }
+          for (const [id, cfi] of desired) {
+            if (bookmarkRangesRef.current.get(id) === cfi) continue;
+            try {
+              rendition.annotations.underline(cfi, { id }, undefined, 'rr-bm');
+              bookmarkRangesRef.current.set(id, cfi);
+            } catch {
+              // Invalid CFI range or unloaded section; ignore this mark.
+              bookmarkRangesRef.current.delete(id);
+            }
+          }
+        })
+        .catch(() => {
+          // A locked store leaves the text readable without marks.
+        });
+    };
+
+    syncBookmarksRef.current = sync;
+    sync();
+
+    const unsubscribe = onArtifactsChanged((detail) => {
+      if (detail.bookId && detail.bookId !== book.id) return;
+      if (detail.kind && detail.kind !== 'bookmark') return;
+      sync();
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      syncBookmarksRef.current = () => {};
+    };
+  }, [book.id, chrome]);
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
@@ -2746,8 +2787,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       );
       snapViewerBack();
       if (!direction) return;
-      // The same finger also fires a click; do not turn twice via the tap zone.
-      suppressTapRef.current = now + 500;
       void turn(direction);
     };
 
@@ -2945,24 +2984,71 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         {bar}
 
         <div
-          ref={viewportRef}
-          className="rr-epub__viewport"
-          data-rr-swipe-surface="stage"
-          data-rr-swipe-flow={effectiveFlow === 'continuous' ? 'vertical' : 'horizontal'}
-          data-rr-swipe-mode={effectiveFlow}
-          data-rr-direction={viewPrefs.direction}
-          data-rr-spread={viewPrefs.spread}
+          className="rr-epub__stage"
           onClick={(event) => {
+            // Only the side rails are page-turn click zones; the body column
+            // (the viewport) never changes the page on click.
             if (event.target !== event.currentTarget) return;
             if (effectiveFlow !== 'fixed' || viewPrefs.direction !== 'horizontal') return;
-            if (performance.now() < suppressTapRef.current) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const x = event.clientX - rect.left;
-            if (x < rect.width * 0.15) void turn('prev');
-            else if (x > rect.width * 0.85) void turn('next');
+            const rect = viewportRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            if (event.clientX < rect.left) void turn('prev');
+            else if (event.clientX > rect.right) void turn('next');
           }}
         >
-          <div ref={viewerRef} className="rr-epub__viewer" />
+          <div
+            ref={viewportRef}
+            className="rr-epub__viewport"
+            data-rr-swipe-surface="stage"
+            data-rr-swipe-flow={effectiveFlow === 'continuous' ? 'vertical' : 'horizontal'}
+            data-rr-swipe-mode={effectiveFlow}
+            data-rr-direction={viewPrefs.direction}
+            data-rr-spread={viewPrefs.spread}
+          >
+            <div ref={viewerRef} className="rr-epub__viewer" />
+
+            {status === 'opening' ? (
+              <div className="rr-epub__loading" role="status">
+                <span className="rr-epub__spinner" aria-hidden="true" />
+                <p>{t('reader.openingTitle')}</p>
+              </div>
+            ) : null}
+
+            {fault ? (
+              <ReaderNotice
+                role={fault.retry ? 'alert' : 'status'}
+                title={t(fault.title)}
+                body={t(fault.detail as MessageKey)}
+                actions={[
+                  ...(fault.retry
+                    ? [
+                        {
+                          id: 'retry',
+                          label: t('common.tryAgain'),
+                          autoFocus: !compact,
+                          onClick: () => void retry(),
+                        },
+                      ]
+                    : []),
+                  ...(fault.library
+                    ? [{ id: 'library', label: t('reader.library'), href: '/library' }]
+                    : []),
+                  {
+                    id: 'dismiss',
+                    label: t('common.dismiss'),
+                    onClick: dismissFault,
+                  },
+                ]}
+                classes={{
+                  root: `rr-epub__fault rr-epub__fault--${fault.retry ? 'error' : 'notice'}`,
+                  title: 'rr-epub__fault-title',
+                  body: 'rr-epub__fault-detail',
+                  actions: 'rr-epub__fault-actions',
+                  action: 'rr-epub__fault-action',
+                }}
+              />
+            ) : null}
+          </div>
 
           {effectiveFlow === 'fixed' && status !== 'opening' && !atStart ? (
             <button
@@ -2984,48 +3070,6 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             >
               <span aria-hidden="true">›</span>
             </button>
-          ) : null}
-
-          {status === 'opening' ? (
-            <div className="rr-epub__loading" role="status">
-              <span className="rr-epub__spinner" aria-hidden="true" />
-              <p>{t('reader.openingTitle')}</p>
-            </div>
-          ) : null}
-
-          {fault ? (
-            <ReaderNotice
-              role={fault.retry ? 'alert' : 'status'}
-              title={t(fault.title)}
-              body={t(fault.detail as MessageKey)}
-              actions={[
-                ...(fault.retry
-                  ? [
-                      {
-                        id: 'retry',
-                        label: t('common.tryAgain'),
-                        autoFocus: !compact,
-                        onClick: () => void retry(),
-                      },
-                    ]
-                  : []),
-                ...(fault.library
-                  ? [{ id: 'library', label: t('reader.library'), href: '/library' }]
-                  : []),
-                {
-                  id: 'dismiss',
-                  label: t('common.dismiss'),
-                  onClick: dismissFault,
-                },
-              ]}
-              classes={{
-                root: `rr-epub__fault rr-epub__fault--${fault.retry ? 'error' : 'notice'}`,
-                title: 'rr-epub__fault-title',
-                body: 'rr-epub__fault-detail',
-                actions: 'rr-epub__fault-actions',
-                action: 'rr-epub__fault-action',
-              }}
-            />
           ) : null}
         </div>
 
