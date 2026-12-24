@@ -15,12 +15,25 @@
  */
 
 import { normalizeBookmarkIds } from '../artifacts/links';
+import type { SelectionQuote } from '../contracts';
 import { all, allByIndex, del, get, put } from '../db';
+import {
+  SELECTION_BOOK_ID_LIMIT,
+  SELECTION_CFI_LIMIT,
+  SELECTION_CONTEXT_LIMIT,
+  SELECTION_LABEL_LIMIT,
+  SELECTION_TEXT_LIMIT,
+  capCharacters,
+  normalizeContext,
+  normalizeSelection,
+} from '../selection/text';
+import { isEpubCfi } from '../selection/parse';
 import { truncateText } from '../study/text';
 import { MAX_CITATIONS, MAX_PROPOSED_NOTES } from './json';
 import {
   MAX_CALLS,
   MAX_STEPS,
+  MAX_TASK_GROUPS,
   type AgentCitation,
   type AgentProposedNote,
   type AgentStep,
@@ -217,6 +230,51 @@ function normalizeSteps(raw: unknown): AgentStep[] {
 }
 
 /**
+ * Repair a stored selection. A quote is optional, but once present every
+ * field is bounded and the source decides which anchor is legal: EPUB keeps a
+ * valid CFI range, PDF keeps a 1-based page. A row with neither still keeps
+ * the text, exactly like a live selection.
+ */
+export function normalizeTaskSelection(raw: unknown): SelectionQuote | undefined {
+  if (!isRecord(raw)) return undefined;
+
+  const quoteText = normalizeSelection(raw.text, SELECTION_TEXT_LIMIT);
+  const bookId = capCharacters(text(raw.bookId).trim(), SELECTION_BOOK_ID_LIMIT);
+  if (!quoteText || !bookId) return undefined;
+
+  const source =
+    raw.source === 'epub' ? 'epub' : raw.source === 'pdf' ? 'pdf' : undefined;
+  if (!source) return undefined;
+
+  const createdAt = finiteNumber(raw.createdAt, Date.now());
+  const chapterLabel = capCharacters(
+    text(raw.chapterLabel).replace(/\s+/g, ' ').trim(),
+    SELECTION_LABEL_LIMIT,
+  );
+  const context = normalizeContext(raw.context, SELECTION_CONTEXT_LIMIT);
+
+  const cfiRange =
+    source === 'epub'
+      ? capCharacters(text(raw.cfiRange).trim(), SELECTION_CFI_LIMIT)
+      : '';
+  const page =
+    source === 'pdf' && typeof raw.page === 'number' && Number.isFinite(raw.page) && raw.page >= 1
+      ? Math.floor(raw.page)
+      : undefined;
+
+  return {
+    text: quoteText,
+    source,
+    bookId,
+    ...(isEpubCfi(cfiRange) ? { cfiRange } : {}),
+    ...(page !== undefined ? { page } : {}),
+    ...(chapterLabel ? { chapterLabel } : {}),
+    ...(context ? { context } : {}),
+    createdAt: createdAt > 0 ? Math.floor(createdAt) : Date.now(),
+  };
+}
+
+/**
  * Repair one stored row. Returns null only when the row cannot identify a task
  * at all; every other field gets a safe default.
  */
@@ -234,6 +292,12 @@ export function normalizeTask(raw: unknown): AgentTask | null {
   const status = isTaskStatus(raw.status) ? raw.status : 'planning';
   const error = truncateText(text(raw.error), MAX_TASK_ERROR_CHARS);
   const finishedAt = finiteNumber(raw.finishedAt, NaN);
+  const normalizedSelection = normalizeTaskSelection(raw.selection);
+  const selection =
+    normalizedSelection && normalizedSelection.bookId === bookId
+      ? normalizedSelection
+      : undefined;
+  const groupIds = stringList(raw.groupIds).slice(0, MAX_TASK_GROUPS);
 
   return {
     id,
@@ -241,6 +305,8 @@ export function normalizeTask(raw: unknown): AgentTask | null {
     threadId: text(raw.threadId).trim() || `thread:${bookId}`,
     goal,
     refs: stringList(raw.refs),
+    ...(groupIds.length > 0 ? { groupIds } : {}),
+    ...(selection ? { selection } : {}),
     status,
     steps,
     calls: Math.max(0, Math.floor(finiteNumber(raw.calls, 0))),
