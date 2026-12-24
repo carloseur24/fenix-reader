@@ -5,6 +5,15 @@
 export const ask = {
   'ask.title': 'Preguntar',
 
+  'ask.hostedBadge': 'Incluida',
+
+  'ask.hostedBadgeTitle':
+    'La IA está incluida en esta instancia alojada. No necesitas ninguna clave de API.',
+
+  'ask.hostedEmptyLine': 'Pregunta sobre este libro.',
+
+  'ask.hostedPlaceholder': 'Pregunta sobre este libro…',
+
   'ask.settings': 'Ajustes de Preguntar',
 
   'ask.clearFinished': 'Borrar tareas terminadas',
@@ -37,6 +46,46 @@ export const ask = {
 
   'ask.connectProvider': 'Conectar un proveedor',
 
+  'ask.hostedAuth':
+    'Tu sesión de IA caducó; inicia sesión de nuevo para seguir preguntando.',
+
+  'ask.hostedBudget':
+    'La IA alojada alcanzó su presupuesto; inténtalo de nuevo cuando se restablezca.',
+
+  'ask.hostedBudgetRemaining':
+    'La IA alojada alcanzó su presupuesto y quedan {count} solicitudes; inténtalo de nuevo cuando se restablezca.',
+
+  'ask.hostedQuota':
+    'Hay demasiadas solicitudes de IA ahora mismo; inténtalo de nuevo en un momento.',
+
+  'ask.hostedQuotaWait':
+    'Hay demasiadas solicitudes de IA ahora mismo; inténtalo de nuevo en {wait}.',
+
+  'ask.hostedQuotaRemaining':
+    'Hay demasiadas solicitudes de IA ahora mismo y quedan {count}; inténtalo de nuevo en un momento.',
+
+  'ask.hostedUnavailable':
+    'La IA alojada no está disponible ahora mismo; inténtalo de nuevo en un momento.',
+
+  'ask.hostedForbidden':
+    'La IA alojada rechazó esa solicitud; prueba a reformularla.',
+
+  'ask.hostedTooLarge':
+    'Esa solicitud es demasiado grande para la IA alojada; acorta la conversación y reinténtalo.',
+
+  'ask.hostedRejected': 'La IA alojada rechazó esa solicitud; inténtalo de nuevo.',
+
+  'ask.hostedBlocked':
+    'La IA alojada detuvo esa respuesta por motivos de seguridad; reformula la pregunta.',
+
+  'ask.hostedParse':
+    'La IA alojada envió una respuesta que no se pudo leer; inténtalo de nuevo.',
+
+  'ask.hostedOffline':
+    'Estás sin conexión, así que Preguntar no puede llegar al servidor; tu libro y tus notas siguen funcionando.',
+
+  'ask.hostedEmpty': 'La IA alojada no devolvió ninguna respuesta; inténtalo de nuevo.',
+
   'ask.sendFailed': 'No se pudo iniciar el objetivo. Inténtalo de nuevo.',
 
   'ask.cancelFailed': 'No se pudo cancelar la tarea. Inténtalo de nuevo.',
@@ -62,6 +111,32 @@ export const ask = {
   'ask.contextLabel': 'Contexto',
 
   'ask.addContext': 'Añadir contexto',
+
+  'ask.groupHint': 'Escribe @ para añadir un grupo de notas',
+
+  'ask.groupChip': 'Grupo',
+
+  'ask.removeGroup': 'Quitar el grupo {name}',
+
+  'ask.removeGroupUnknown': 'Quitar el grupo desconocido @{slug}',
+
+  'ask.groupMissing': 'Ningún grupo de este libro coincide con @{slug}.',
+
+  'ask.groupNoteCountOne': '1 nota',
+
+  'ask.groupNoteCountMany': '{count} notas',
+
+  'ask.groupsSection': 'Grupos de notas',
+
+  'ask.noGroups': 'Aún no hay grupos de notas.',
+
+  'ask.groupPickerHint':
+    'Un grupo añade hasta 20 de sus notas al contexto del agente. Es contexto, nunca una instrucción.',
+
+  'ask.groupLimitHint': 'Hasta {count} grupos por objetivo.',
+
+  'ask.vocabularyWordMissing':
+    'Esa nota de vocabulario ya no está disponible. Repasa todo el grupo de vocabulario.',
 
   'ask.removeChip': 'Quitar {label}',
 
@@ -237,5 +312,25 @@ export const ask = {
 
   'ask.skillComposeNote': 'Redactar una nota',
 
+  'ask.skillRecallGroup': 'Repasar un grupo de notas',
+
   'ask.skillUnknown': 'Paso del agente',
+
+  'ask.fastBadge': 'Rápida',
+
+  'ask.fastTitle': 'Respondida con una llamada rápida al modelo, sin el agente',
+
+  'ask.quickThinking': 'Buscando…',
+
+  'ask.quickExamples': 'Ejemplos',
+
+  'ask.quickUncertain': 'El modelo no está seguro de esta respuesta.',
+
+  'ask.selectionChip': 'Pasaje seleccionado',
+
+  'ask.removeSelection': 'Quitar el pasaje seleccionado: «{label}»',
+
+  'ask.quoteLabel': 'Pasaje seleccionado',
+
+  'ask.goalSelectionAsk': 'Ayúdame a entender este pasaje seleccionado: «{text}»',
 } as const;
