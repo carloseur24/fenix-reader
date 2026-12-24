@@ -53,6 +53,7 @@ import {
   setRailFocus,
   type RailFocus,
 } from '../chrome/rail-store';
+import { announceArtifactsChanged } from '../chat/bridge/events';
 import { useT } from '../../i18n';
 import BookmarkRow from './BookmarkRow';
 import './bookmarks.css';
@@ -509,6 +510,17 @@ export default function BookmarksPanel({ book, focus }: Props) {
       // Persist the fallback row before the (possibly slow) chapter-text read.
       await saveBookmark(record);
       persisted = true;
+      if (book?.id) {
+        try {
+          announceArtifactsChanged({
+            bookId: book.id,
+            kind: 'bookmark',
+            ids: [record.id],
+          });
+        } catch {
+          // The bookmark is saved; a listener must not turn that into an error.
+        }
+      }
       if (mountedRef.current) {
         setOutline(freshOutline);
         setNotice(t('bookmarks.saved', { label: chapterLabel }));
@@ -570,6 +582,15 @@ export default function BookmarksPanel({ book, focus }: Props) {
 
     try {
       await removeBookmark(bookmark.id);
+      try {
+        announceArtifactsChanged({
+          bookId: bookmark.bookId,
+          kind: 'bookmark',
+          ids: [bookmark.id],
+        });
+      } catch {
+        // The bookmark is gone; a listener must not turn that into an error.
+      }
       if (!mountedRef.current) return;
 
       setBookmarks((previous) => previous.filter((row) => row.id !== bookmark.id));
