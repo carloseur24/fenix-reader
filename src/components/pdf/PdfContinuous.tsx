@@ -13,15 +13,33 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useT } from '../../i18n';
+import { dispatchSelection } from '../../lib/artifacts/bridge';
+import type { PdfHighlightColor, PdfHighlightRect, SelectionSnapshot } from '../../lib/contracts';
 import { PAGE_RENDER_TIMEOUT_MS, renderPdfPage } from '../../lib/pdf/document';
-import { paintTextLayer, type TextLayerHandle } from '../../lib/pdf/text-layer';
+import { highlightColorToken, rectStyle } from '../../lib/pdf/highlights';
+import {
+  paintTextLayer,
+  watchTextLayerSelection,
+  type TextLayerHandle,
+} from '../../lib/pdf/text-layer';
+import { setActiveSelection } from '../../lib/selection';
 import { pixelScale, spreadPages, spreadStart, ZOOM_STEPS } from '../../lib/pdf/view';
 
 /** Until a page reports its real aspect ratio, reserve a portrait sheet. */
 const ESTIMATED_RATIO = 1.414;
 
+/** One stored highlight, flattened to what the overlay needs. */
+export interface PdfOverlayHighlight {
+  id: string;
+  color: PdfHighlightColor;
+  rects: readonly PdfHighlightRect[];
+}
+
+const NO_HIGHLIGHTS: readonly PdfOverlayHighlight[] = [];
+
 interface Props {
   doc: PDFDocumentProxy;
+  bookId: string;
   total: number;
   startPage: number;
   spread: 1 | 2;
@@ -32,6 +50,8 @@ interface Props {
   stageWidth: number;
   onCurrentPage: (page: number) => void;
   scrollRequest: { page: number; token: number };
+  /** `kind: 'highlight'` rows for this book, grouped by 1-based page. */
+  highlightsByPage: ReadonlyMap<number, PdfOverlayHighlight[]>;
 }
 
 function isRenderingCancelled(error: unknown): boolean {
@@ -49,6 +69,7 @@ function cancelRender(task: RenderTask | null): void {
 
 interface PageProps {
   doc: PDFDocumentProxy;
+  bookId: string;
   pageNumber: number;
   total: number;
   rotation: number;
@@ -56,10 +77,12 @@ interface PageProps {
   dim: boolean;
   targetWidth: number;
   stageRef: RefObject<HTMLDivElement | null>;
+  highlights: readonly PdfOverlayHighlight[];
 }
 
 function ContinuousPage({
   doc,
+  bookId,
   pageNumber,
   total,
   rotation,
@@ -67,6 +90,7 @@ function ContinuousPage({
   dim,
   targetWidth,
   stageRef,
+  highlights,
 }: PageProps) {
   const { t } = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -100,6 +124,39 @@ function ContinuousPage({
     observer.observe(host);
     return () => observer.disconnect();
   }, [stageRef]);
+
+  // Selection belongs to the page that owns the range's start. A drag across
+  // the gutter is quoted by the first page only; the other page's watcher sees
+  // a start outside its host and stays silent.
+  useEffect(() => {
+    if (!near) return;
+    const host = textRef.current;
+    if (!host) return;
+    return watchTextLayerSelection(host, {
+      page: pageNumber,
+      onSelect: (selection) => {
+        const snapshot: SelectionSnapshot = {
+          text: selection.text,
+          cfiRange: '',
+          chapterLabel: '',
+          source: 'pdf',
+          bookId,
+          page: selection.page,
+          ...(selection.context ? { context: selection.context } : {}),
+          ...(selection.rect ? { rect: selection.rect } : {}),
+          createdAt: Date.now(),
+        };
+        // Publish the highlight capture before the event: the panel reads it
+        // from the transient store when it builds its ActiveSelection. Rect
+        // geometry is never part of the persisted quote or the event contract.
+        setActiveSelection(snapshot, snapshot.rect, {
+          ...(selection.highlightRects ? { rects: selection.highlightRects } : {}),
+          ...(selection.highlightIssue ? { issue: selection.highlightIssue } : {}),
+        });
+        dispatchSelection(snapshot);
+      },
+    });
+  }, [bookId, near, pageNumber]);
 
   // Release the bitmap when the page is far away; the placeholder keeps the
   // measured height, so scrolling back does not move the document.
@@ -217,7 +274,26 @@ function ContinuousPage({
         role="img"
         aria-label={t('pdf.canvasLabel', { page: pageNumber, total })}
       />
-      <div ref={textRef} className="textLayer pdf-continuous__text" />
+      <div className="pdf-highlight-layer" aria-hidden="true">
+        {highlights.flatMap((highlight) =>
+          highlight.rects.map((rect, index) => (
+            <span
+              key={`${highlight.id}:${index}`}
+              className="pdf-highlight"
+              data-highlight-id={highlight.id}
+              style={{
+                ...rectStyle(rect),
+                backgroundColor: highlightColorToken(highlight.color),
+              }}
+            />
+          )),
+        )}
+      </div>
+      <div
+        ref={textRef}
+        className="textLayer pdf-continuous__text"
+        data-pdf-page={pageNumber}
+      />
       {state === 'rendering' ? (
         <span className="pdf-continuous__skeleton" aria-hidden="true" />
       ) : null}
@@ -232,6 +308,7 @@ function ContinuousPage({
 
 export default function PdfContinuous({
   doc,
+  bookId,
   total,
   startPage,
   spread,
@@ -242,6 +319,7 @@ export default function PdfContinuous({
   stageWidth,
   onCurrentPage,
   scrollRequest,
+  highlightsByPage,
 }: Props) {
   const rows = useMemo(() => {
     const list: Array<{ start: number; pages: number[] }> = [];
@@ -350,6 +428,7 @@ export default function PdfContinuous({
             <ContinuousPage
               key={pageNumber}
               doc={doc}
+              bookId={bookId}
               pageNumber={pageNumber}
               total={total}
               rotation={rotation}
@@ -357,6 +436,7 @@ export default function PdfContinuous({
               dim={dim}
               targetWidth={targetWidth}
               stageRef={stageRef}
+              highlights={highlightsByPage.get(pageNumber) ?? NO_HIGHLIGHTS}
             />
           ))}
         </div>
