@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "status": "not-captured",
+  "updated": "2026-12-09",
+  "spec": {
+    "deviceType": "phone",
+    "orientation": "portrait",
+    "recommendedPixels": "1080x1920 or 1080x2400",
+    "minShortSide": 320,
+    "maxLongSide": 3840,
+    "aspectRatios": ["9:16", "16:9"],
+    "format": "JPEG or 24-bit PNG, no alpha",
+    "minCount": 2,
+    "maxCount": 8,
+    "naming": "phone-<two-digit-order>-<slug>.png"
+  },
+  "sources": {
+    "realApp": true,
+    "landingDemo": "art-direction-only",
+    "landingComponents": [
+      "../../../src/components/landing/HeroDemo.astro",
+      "../../../src/components/landing/FeatureDemo.tsx",
+      "../../../src/components/landing/copy.ts"
+    ],
+    "note": "The landing demo is a scripted marketing animation. Capture the real app at /library and /read/<id>; do not pass the demo off as a product screenshot."
+  },
+  "targets": [
+    {
+      "id": "phone-01-shelf",
+      "route": "/library",
+      "scene": "Shelf with three or four public-domain books and a continue-reading card",
+      "shows": ["local library", "import", "continue reading"],
+      "requires": ["public-domain EPUB/PDF files"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "HeroDemo shelf scene"
+    },
+    {
+      "id": "phone-02-reader",
+      "route": "/read/<id>",
+      "scene": "EPUB chapter with clean typography, progress and no selection",
+      "shows": ["reader", "progress", "offline-ready shelf"],
+      "requires": ["imported EPUB"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "HeroDemo reader scene"
+    },
+    {
+      "id": "phone-03-selection",
+      "route": "/read/<id>",
+      "scene": "Selected sentence with the action panel open (Translate, Define, Note, Ask)",
+      "shows": ["in-place selection actions"],
+      "requires": ["imported EPUB"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo translate scene"
+    },
+    {
+      "id": "phone-04-translate",
+      "route": "/read/<id>",
+      "scene": "Translation result card under the selected sentence, source still visible",
+      "shows": ["translation in context"],
+      "requires": ["imported EPUB", "configured AI or the built-in sample path"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo translate scene"
+    },
+    {
+      "id": "phone-05-listen",
+      "route": "/read/<id>",
+      "scene": "Listen sheet with the current sentence and caption band",
+      "shows": ["listen", "word captions where supported"],
+      "requires": ["imported EPUB", "device speech voice"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo listen scene"
+    },
+    {
+      "id": "phone-06-notes",
+      "route": "/read/<id>",
+      "scene": "Notes panel with one quote note, one group and one vocabulary entry",
+      "shows": ["notes", "groups", "vocabulary"],
+      "requires": ["imported EPUB", "one saved note"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo notes scene"
+    },
+    {
+      "id": "phone-07-compare",
+      "route": "/read/<id>?compare=<id>,<id>,<id>",
+      "scene": "Three books side by side with linked movement visible",
+      "shows": ["compare 2-3 books"],
+      "requires": ["three imported books"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo compare scene"
+    },
+    {
+      "id": "phone-08-ask",
+      "route": "/read/<id>",
+      "scene": "Ask answer with chapter citations; no personal data in the question",
+      "shows": ["ask with citations"],
+      "requires": ["imported EPUB", "configured AI or a documented sample"],
+      "status": "pending",
+      "file": null,
+      "landingReference": "FeatureDemo ask scene"
+    }
+  ],
+  "captureProtocol": [
+    "Confirm the candidate build has no purchase UI, price, plan CTA or external-payment link reachable in app mode. If it does, stop; the build is not store-ready.",
+    "Use a production-like HTTPS build (or a local production build) at a 1080x1920 or 1080x2400 viewport. Do not capture localhost, a debug banner or a browser URL bar.",
+    "Import public-domain EPUB/PDF/Markdown files. Do not use copyrighted covers or text you cannot redistribute.",
+    "Create the shelf, reader, selection, translation, Listen, notes, compare and Ask states described above.",
+    "Remove or avoid real personal data: no email, avatar, account name, API key, file path or device notification.",
+    "Export 24-bit PNG or JPEG without alpha; keep one size across the set and strip unnecessary metadata.",
+    "Save as screenshots/phone-<order>-<slug>.png and update this manifest with file, status, capture date, build versionName/versionCode, Chrome version and device model.",
+    "Review each image at full size for clipped text, loading spinners, placeholder covers, raw errors and purchase surfaces."
+  ],
+  "prohibited": [
+    "Figma or other mockups presented as app screens",
+    "The scripted landing demo presented as a captured app screen",
+    "Features absent from the submitted build: share/open, push, background audio, sync, Play Billing",
+    "Prices, plan names, upgrade CTAs, checkout pages or external-payment links",
+    "Real email addresses, avatars, API keys, localhost URLs or debug banners",
+    "Copyrighted book covers or long copyrighted excerpts",
+    "Device frames that hide a broken or missing app layout"
+  ]
+}
