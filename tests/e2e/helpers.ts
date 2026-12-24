@@ -266,7 +266,9 @@ export async function importViaHook(
 }
 
 export async function importViaShelf(page: Page, filePath: string): Promise<void> {
-  await page.goto('/?e2e=1');
+  // `/` is the public landing page; the shelf (and its file input) lives at
+  // `/library`. The `?e2e=1` flag only unlocks the ingest hook.
+  await page.goto('/library?e2e=1');
   await page.locator('input[type=file]').setInputFiles(filePath);
   await expect(page.locator('.lib-card').last()).toBeVisible({ timeout: 30_000 });
 }
@@ -504,6 +506,21 @@ export async function openRail(page: Page): Promise<void> {
   await trigger.click();
   await expect(rail).toHaveClass(/is-open/);
   await expect(rail).toBeVisible();
+}
+
+/**
+ * One section of the Ask context picker, addressed by its visible heading.
+ *
+ * The sections render in a fixed order (Note groups → Notes → Bookmarks), so a
+ * positional select silently breaks whenever a section is added. Address the
+ * data the test seeds instead.
+ */
+export function askPickerSection(page: Page, heading: 'Notes' | 'Bookmarks' | 'Note groups') {
+  return page.locator('.ask-picker__section').filter({
+    has: page.locator('h5.ask-picker__section-title', {
+      hasText: new RegExp(`^${heading}$`),
+    }),
+  });
 }
 
 /**
