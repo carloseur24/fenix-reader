@@ -13,19 +13,29 @@
  * visibilitychange/pagehide because mobile browsers do not run timers after a
  * reload starts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useT, type MessageKey } from '../../i18n';
-import type { Appearance, BookRecord, ReaderHandle, ReaderLocation } from '../../lib/contracts';
+import type {
+  Appearance,
+  BookRecord,
+  ReaderHandle,
+  ReaderLocation,
+  SelectionRect,
+} from '../../lib/contracts';
 import { DEFAULT_APPEARANCE } from '../../lib/contracts';
+import { dispatchSelection } from '../../lib/artifacts/bridge';
+import { extractSurroundingSentence, normalizeSelection } from '../../lib/selection';
 import {
   activeTocEntry,
+  clampPercent,
   clearDeepLinkCfi,
   flattenToc,
   generateLocationsInIdle,
   labelFromHref,
   loadStoredLocations,
   loadStoredProgress,
+  LOCATIONS_CHARS,
   normalizeHref,
   normalizeWhitespace,
   persistReaderProgress,
@@ -37,17 +47,33 @@ import {
   type TocEntry,
 } from '../../lib/epub/location';
 import {
+  GLOBAL_APPEARANCE_KEY,
+  readCachedAppearance,
+  resolveAppearance,
+  subscribeAppearance,
+} from '../../lib/appearance';
+import type { ComparePaneHandle } from '../../lib/compare/types';
+import { usePublishComparePane } from '../../lib/compare/pane';
+import {
   applyReaderAppearance,
   applyReaderPalette,
   appearanceCss,
+  clearSpeechHighlight,
   FIRST_PAINT_FONT_TIMEOUT_MS,
   FONT_SETTLE_TIMEOUT_MS,
   installReaderShell,
+  paintSpeechHighlight,
   readReaderPalette,
   sanitizeEpubDocument,
   sanitizeEpubSectionHtml,
   waitForReaderFont,
 } from '../../lib/epub/fonts';
+import {
+  TTS_CAPTION_BOUNDARY_EVENT,
+  TTS_CAPTION_STATE_EVENT,
+  type TtsCaptionBoundaryDetail,
+  type TtsCaptionStateDetail,
+} from '../../lib/tts/caption';
 import type {
   EpubBook,
   EpubContents,
@@ -87,6 +113,20 @@ import './reader.css';
 
 interface Props {
   book: BookRecord;
+  /**
+   * `full` (default) is the single-book reader with the global handle, top-bar
+   * portal and appearance trigger. `compact` is a compare pane: its own header,
+   * no portal, no appearance trigger, and no global keyboard/TTS listeners.
+   */
+  chrome?: 'full' | 'compact';
+  /**
+   * Keep the full bar inside the reader's own column instead of the shell's
+   * top strip. Only the primary compare pane sets it; leaving it undefined
+   * keeps today's behaviour.
+   */
+  dockBar?: boolean;
+  /** Compare-only: remove this book from the set. */
+  onRemove?: () => void;
 }
 
 type Status = 'opening' | 'ready' | 'fatal';
@@ -105,13 +145,6 @@ interface EpubFault {
 
 /** Spoken page position, kept structured so the live region translates live. */
 type Announcement = ReaderAnnouncement;
-
-/** Window event payloads for Phase 9 (notes/highlights). */
-interface SelectionEventDetail {
-  cfiRange: string;
-  text: string;
-  chapterLabel: string;
-}
 
 interface AnnotateEventDetail {
   id: string;
@@ -245,6 +278,45 @@ const RETRY_DISPLAY_TIMEOUT_MS = 12000;
 /** A display into a box that never materialised gets one short attempt. */
 const ZERO_BOX_DISPLAY_TIMEOUT_MS = 4000;
 
+/**
+ * A rebuilt Markdown book has a preserved percentage but no CFI (Phase 1
+ * deliberately drops the stale position). Building the page map once lets the
+ * reader re-anchor from that percentage instead of silently opening page one.
+ */
+const PERCENT_ANCHOR_TIMEOUT_MS = 4000;
+
+/**
+ * The Markdown editor island owns `?edit=md`. It dispatches this event once it
+ * knows whether it will actually open, so a reader that is already mounted can
+ * tear down before the rebuilt row is written. Kept as a literal in both files
+ * on purpose: importing the editor module from the reader would pull the
+ * editor bundle (and markdown-it) into every EPUB open.
+ */
+const MARKDOWN_EDITOR_EVENT = 'rr:markdown-editor';
+
+function markdownEditorRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('edit') === 'md';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Optimistic initial answer for a reader that mounts before the editor island
+ * has resolved whether it can open. The editor writes the same marker, so a
+ * false result that fired before this island mounted is not lost.
+ */
+function markdownEditorOpenAtMount(): boolean {
+  if (typeof document !== 'undefined') {
+    const state = document.documentElement.dataset.markdownEditorState;
+    if (state === 'open') return true;
+    if (state === 'closed') return false;
+  }
+  return markdownEditorRequested();
+}
+
 interface ViewerBox {
   width: number;
   height: number;
@@ -355,6 +427,21 @@ function asLocation(value: unknown): EpubLocation | null {
   return candidate;
 }
 
+/**
+ * Turn a preserved 0–1 percentage into a CFI once a location map exists.
+ * Returns null before generation, so callers can fall back to a spine guess.
+ */
+function cfiAtPercent(
+  locations: { length(): number; cfiFromLocation(index: number): string | number },
+  fraction: number,
+): string | null {
+  if (locations.length() < 2) return null;
+  const total = locations.length() - 1;
+  const safe = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
+  const cfi = locations.cfiFromLocation(Math.min(total, Math.max(0, Math.round(safe * total))));
+  return typeof cfi === 'string' && cfi ? cfi : null;
+}
+
 /** `currentLocation()` is a promise on some managers; only sync values help a flush. */
 function coerceLocation(
   value: EpubLocation | Promise<EpubLocation> | null | undefined,
@@ -400,21 +487,35 @@ function resolveSpineIndex(book: EpubBook, href: string): number | null {
  * Fixed horizontal pages use `pan-y`, so a sideways drag is a page turn;
  * fixed vertical pages use `pan-x`, so an up/down drag is. Continuous mode
  * keeps the default because the document itself is the scroll surface.
+ * The root element is marked too: the blank area below short content belongs
+ * to `html`, and a browser-claimed scroll there would cancel the swipe.
  */
 function applySwipeSurface(contents: EpubContents, prefs: ViewPrefs): void {
   const body = contents.document?.body;
   if (!body) return;
-  body.classList.add('rr-swipe-surface');
-  body.setAttribute('data-rr-swipe-surface', 'epub');
-  body.setAttribute('data-rr-swipe-flow', prefs.flow === 'continuous' ? 'vertical' : 'horizontal');
-  body.setAttribute('data-rr-swipe-mode', prefs.flow);
-  body.setAttribute('data-rr-swipe-direction', prefs.direction);
-  body.style.touchAction =
+  const touchAction =
     prefs.flow === 'continuous'
       ? 'auto'
       : prefs.direction === 'horizontal'
         ? 'pan-y pinch-zoom'
         : 'pan-x pinch-zoom';
+  const flow = prefs.flow === 'continuous' ? 'vertical' : 'horizontal';
+
+  body.classList.add('rr-swipe-surface');
+  body.setAttribute('data-rr-swipe-surface', 'epub');
+  body.setAttribute('data-rr-swipe-flow', flow);
+  body.setAttribute('data-rr-swipe-mode', prefs.flow);
+  body.setAttribute('data-rr-swipe-direction', prefs.direction);
+  body.style.touchAction = touchAction;
+
+  const root = contents.document?.documentElement;
+  if (!root) return;
+  root.classList.add('rr-swipe-surface');
+  root.setAttribute('data-rr-swipe-surface', 'epub');
+  root.setAttribute('data-rr-swipe-flow', flow);
+  root.setAttribute('data-rr-swipe-mode', prefs.flow);
+  root.setAttribute('data-rr-swipe-direction', prefs.direction);
+  root.style.touchAction = touchAction;
 }
 
 const TEXT_BLOCKS =
@@ -441,6 +542,63 @@ function elementText(root: Element): string {
   clone.querySelectorAll('br').forEach(spaceAfter);
   clone.querySelectorAll(TEXT_BLOCKS).forEach(spaceAfter);
   return clone.textContent ?? '';
+}
+
+/** The block that owns the selection's start, for a readable context sentence. */
+const CONTEXT_BLOCKS =
+  'p, li, blockquote, dd, dt, figcaption, td, th, h1, h2, h3, h4, h5, h6, div, section, article';
+
+function selectionParent(node: Node | null): Element | null {
+  if (!node) return null;
+  if (node.nodeType === 1) return node as Element;
+  return node.parentElement;
+}
+
+/** The sentence around the quote, taken from the range's containing block. */
+function rangeContext(range: Range | null, quote: string): string {
+  if (!range) return '';
+  try {
+    const parent = selectionParent(range.startContainer);
+    const block = parent?.closest(CONTEXT_BLOCKS) ?? parent;
+    if (!block) return '';
+    return extractSurroundingSentence(elementText(block), quote, 500);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Viewport geometry for the action panel. A range inside the EPUB iframe is
+ * relative to that iframe, so add the frame's own offset before handing it out.
+ */
+function rangeRect(range: Range | null, win?: Window | null): SelectionRect | undefined {
+  if (!range) return undefined;
+  try {
+    const rect = range.getBoundingClientRect();
+    if (!Number.isFinite(rect.top) || !Number.isFinite(rect.left)) return undefined;
+    if (rect.width <= 0 && rect.height <= 0) return undefined;
+
+    let top = rect.top;
+    let left = rect.left;
+    try {
+      const frameRect = win?.frameElement?.getBoundingClientRect();
+      if (frameRect) {
+        top += frameRect.top;
+        left += frameRect.left;
+      }
+    } catch {
+      // A detached iframe still has a usable range; keep its local rect.
+    }
+
+    return {
+      top,
+      left,
+      width: Math.max(0, rect.width),
+      height: Math.max(0, rect.height),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 async function readSectionText(section: EpubSection, book: EpubBook): Promise<string> {
@@ -470,8 +628,9 @@ async function readSectionText(section: EpubSection, book: EpubBook): Promise<st
 /* Component                                                           */
 /* ------------------------------------------------------------------ */
 
-export default function EpubReader({ book }: Props) {
+export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }: Props) {
   const { t } = useT();
+  const compact = chrome === 'compact';
   const displayTitle = book.title?.trim() || t('reader.untitled');
   const viewerRef = useRef<HTMLDivElement>(null);
   const renditionRef = useRef<EpubRendition | null>(null);
@@ -487,13 +646,19 @@ export default function EpubReader({ book }: Props) {
   const retryTargetRef = useRef<string | number | null>(null);
   const readyWaitersRef = useRef<Array<() => void>>([]);
   const persistEnabledRef = useRef(false);
+  /** A linked jump moves the view but must not write a progress row. */
+  const silentJumpUntilRef = useRef(0);
   const deepLinkRef = useRef(false);
+  /** A page map already being generated for a percentage-only resume. */
+  const percentGenerationRef = useRef<Promise<unknown> | null>(null);
   const initializedRef = useRef(false);
   const destroyedRef = useRef(false);
   const debounceRef = useRef<number | null>(null);
   const appearanceRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const appearanceCssRef = useRef<string>('');
   const appliedMarginRef = useRef<Appearance['margin']>(DEFAULT_APPEARANCE.margin);
+  /** The margin whose frame box has already been measured and repaginated. */
+  const laidOutMarginRef = useRef<Appearance['margin'] | null>(null);
   /** Guards a delayed font-load repagination from a stale appearance. */
   const appearanceGenerationRef = useRef(0);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -527,6 +692,17 @@ export default function EpubReader({ book }: Props) {
   const [atEnd, setAtEnd] = useState(false);
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(() => getViewPrefs());
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  /**
+   * `?edit=md` on a Markdown book starts suppressed so the reader never boots
+   * a rendition that is about to be replaced. The editor island confirms or
+   * clears this through `rr:markdown-editor` once it has read `source.md`.
+   */
+  const [editorOpen, setEditorOpen] = useState(
+    () =>
+      chrome === 'full' &&
+      book.sourceFormat === 'md' &&
+      markdownEditorOpenAtMount(),
+  );
 
   const openToc = useCallback(() => {
     tocOpenRef.current = true;
@@ -681,6 +857,24 @@ export default function EpubReader({ book }: Props) {
     }
   }, []);
 
+  /**
+   * The Listen caption paints one transient word/sentence mark. It belongs to
+   * the current page only: a relocation, a pause or a teardown drops it. The
+   * mark is a local span, never an epub.js annotation, so it is never stored
+   * with the note bridge and never survives a chapter change.
+   */
+  const clearSpeechHighlightInView = useCallback(() => {
+    const rendition = renditionRef.current;
+    if (!rendition) return;
+    try {
+      for (const contents of rendition.getContents()) {
+        clearSpeechHighlight(contents.document);
+      }
+    } catch {
+      // A rendition being replaced has no stable contents.
+    }
+  }, []);
+
   const handleRelocated = useCallback(
     (payload: unknown) => {
       if (destroyedRef.current) return;
@@ -691,10 +885,17 @@ export default function EpubReader({ book }: Props) {
         positionCfiRef.current = location.start.cfi;
       }
       updateChrome(location);
+      // A page/section change must not carry a karaoke mark from the previous
+      // chapter; the next boundary repaints where it belongs.
+      clearSpeechHighlightInView();
       if (!initializedRef.current) return;
+      // A linked jump is not a reading choice in this pane: update the view,
+      // not the stored progress. The window also covers the second relocated
+      // event some managers emit after a display settles.
+      if (performance.now() < silentJumpUntilRef.current) return;
       schedulePersist();
     },
-    [schedulePersist, updateChrome],
+    [clearSpeechHighlightInView, schedulePersist, updateChrome],
   );
 
   const handleDisplayError = useCallback((payload: unknown) => {
@@ -707,58 +908,74 @@ export default function EpubReader({ book }: Props) {
   }, []);
 
   /* ------------------------------------------------------------------ */
-  /* Phase 9 bridge: selection out, annotations in                     */
+  /* Selection out, annotations in                                      */
   /* ------------------------------------------------------------------ */
 
   /** Reader → app. Empty selections are intentionally silent. */
-  const handleSelected = useCallback((cfiRange: unknown, contents?: unknown) => {
-    if (destroyedRef.current) return;
-    if (typeof cfiRange !== 'string' || !cfiRange) return;
-    const rendition = renditionRef.current;
-    if (!rendition) return;
+  const handleSelected = useCallback(
+    (cfiRange: unknown, contents?: unknown) => {
+      if (destroyedRef.current) return;
+      if (typeof cfiRange !== 'string' || !cfiRange) return;
+      const rendition = renditionRef.current;
+      if (!rendition) return;
 
-    let text = '';
-    try {
-      const range = rendition.getRange(cfiRange);
-      text = range ? range.toString() : '';
-    } catch {
-      text = '';
-    }
-
-    // The visible range is authoritative; the live selection is a fallback for
-    // a CFI whose view was just unloaded.
-    if (!text) {
+      const selectedWindow = (contents as EpubContents | undefined)?.window;
+      let range: Range | null = null;
+      let text = '';
       try {
-        const selectedWindow = (contents as EpubContents | undefined)?.window;
-        text = selectedWindow?.getSelection?.()?.toString() ?? '';
+        range = rendition.getRange(cfiRange) ?? null;
+        text = range ? range.toString() : '';
       } catch {
+        range = null;
         text = '';
       }
-    }
 
-    text = text.trim().slice(0, 2000);
-    if (!text) return;
-
-    let chapterLabel = chapterLabelRef.current;
-    if (!chapterLabel) {
-      const location = lastLocationRef.current;
-      if (location) {
-        const active = activeTocEntry(
-          tocEntriesRef.current,
-          location.start.href ?? '',
-          location.start.index,
-        );
-        chapterLabel = active?.label ?? labelFromHref(location.start.href ?? '');
+      // The visible range is authoritative; the live selection is a fallback
+      // for a CFI whose view was just unloaded.
+      if (!text) {
+        try {
+          const selection = selectedWindow?.getSelection?.() ?? null;
+          text = selection?.toString() ?? '';
+          if (selection && selection.rangeCount > 0) {
+            range = selection.getRangeAt(0);
+          }
+        } catch {
+          text = '';
+        }
       }
-    }
 
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(
-      new CustomEvent<SelectionEventDetail>('rr:selection', {
-        detail: { cfiRange, text, chapterLabel },
-      }),
-    );
-  }, []);
+      const quote = normalizeSelection(text);
+      if (!quote) return;
+
+      let chapterLabel = chapterLabelRef.current;
+      if (!chapterLabel) {
+        const location = lastLocationRef.current;
+        if (location) {
+          const active = activeTocEntry(
+            tocEntriesRef.current,
+            location.start.href ?? '',
+            location.start.index,
+          );
+          chapterLabel = active?.label ?? labelFromHref(location.start.href ?? '');
+        }
+      }
+
+      const context = rangeContext(range, quote);
+      const rect = rangeRect(range, selectedWindow);
+
+      dispatchSelection({
+        text: quote,
+        cfiRange: cfiRange.trim(),
+        chapterLabel,
+        source: 'epub',
+        bookId: book.id,
+        ...(context ? { context } : {}),
+        ...(rect ? { rect } : {}),
+        createdAt: Date.now(),
+      });
+    },
+    [book.id],
+  );
 
   /** App → reader. Re-annotating an id replaces its previous highlight. */
   const handleAnnotate = useCallback((event: Event) => {
@@ -1052,37 +1269,20 @@ export default function EpubReader({ book }: Props) {
     setTextSize(appearance.size);
 
     const rendition = renditionRef.current;
-    if (rendition && (typographyChanged || marginChanged)) {
+    if (rendition && typographyChanged) {
       try {
-        if (typographyChanged) {
-          for (const contents of rendition.getContents()) {
-            applyReaderAppearance(contents, css);
-          }
-          // A font or line-height change reflows the iframe, but epub.js only
-          // recomputes its page map on resize. Without this a larger font can
-          // leave the reader mid-column until the next window resize.
+        for (const contents of rendition.getContents()) {
+          applyReaderAppearance(contents, css);
+        }
+        // A font or line-height change reflows the iframe, but epub.js only
+        // recomputes its page map on resize. A margin change is a different
+        // box, so leave that resize to the layout effect below: sizing to the
+        // outgoing width here would only build the page map twice.
+        if (!marginChanged) {
           const viewer = viewerRef.current;
           if (viewer && viewer.clientWidth > 0 && viewer.clientHeight > 0) {
             rendition.resize(viewer.clientWidth, viewer.clientHeight);
           }
-        }
-
-        // The margin lives on the frame, so React has not changed the viewer's
-        // width yet. Resize once the browser has laid the new box out; this
-        // also covers browsers without ResizeObserver.
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => {
-            if (destroyedRef.current || renditionRef.current !== rendition) return;
-            const nextViewer = viewerRef.current;
-            if (!nextViewer || nextViewer.clientWidth <= 0 || nextViewer.clientHeight <= 0) {
-              return;
-            }
-            try {
-              rendition.resize(nextViewer.clientWidth, nextViewer.clientHeight);
-            } catch {
-              // A resize during teardown is not an error worth surfacing.
-            }
-          });
         }
       } catch {
         // Appearance is never allowed to break reading.
@@ -1112,6 +1312,63 @@ export default function EpubReader({ book }: Props) {
       });
     }
   }, [repaintPalette]);
+
+  /**
+   * A compact pane exists only inside a compare session, and compare uses one
+   * global appearance for every pane: the Aa panel writes the global row and
+   * per-book overrides never apply here. Resolve the global row (or default)
+   * — never this book's own row — and re-resolve on every global write, so all
+   * panes stay in step.
+   */
+  useEffect(() => {
+    if (!compact) return;
+    let cancelled = false;
+
+    const apply = (next: Appearance): void => {
+      if (!cancelled) applyAppearance(next);
+    };
+
+    const cached = readCachedAppearance(null);
+    if (cached) apply(cached.appearance);
+
+    void resolveAppearance(null).then((resolved) => apply(resolved.appearance));
+
+    const unsubscribe = subscribeAppearance((change) => {
+      if (change.key === GLOBAL_APPEARANCE_KEY) {
+        void resolveAppearance(null).then((resolved) => apply(resolved.appearance));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [applyAppearance, compact]);
+
+  /**
+   * Repaginate a margin change against the box the browser actually laid out.
+   *
+   * `data-margin` moves the rendition frame, never the iframe body (epub.js
+   * owns that padding), so the new width exists only after React commits the
+   * attribute. A layout effect runs after that commit, and reading
+   * `clientWidth` flushes the new layout first — epub.js therefore receives
+   * the measured column, not the outgoing one. Typography-only changes keep
+   * their immediate resize in `applyAppearance` and do not reach this effect.
+   */
+  useLayoutEffect(() => {
+    const rendition = renditionRef.current;
+    const viewer = viewerRef.current;
+    if (!rendition || !viewer) return;
+    if (laidOutMarginRef.current === margin) return;
+    if (viewer.clientWidth <= 0 || viewer.clientHeight <= 0) return;
+
+    laidOutMarginRef.current = margin;
+    try {
+      rendition.resize(viewer.clientWidth, viewer.clientHeight);
+    } catch {
+      // A resize during teardown is not an error worth surfacing.
+    }
+  }, [margin]);
 
   const getLocation = useCallback((): ReaderLocation => {
     const cfi =
@@ -1180,13 +1437,77 @@ export default function EpubReader({ book }: Props) {
     [applyAppearance, getChapterText, getLocation, goTo],
   );
 
+  /**
+   * The compare contract for this pane. It is deliberately separate from the
+   * frozen `ReaderHandle`: progress is normalized 0–1, and a jump is expressed
+   * as a fraction of the generated locations rather than a citation CFI.
+   */
+  const paneHandle = useMemo<ComparePaneHandle>(
+    () => ({
+      bookId: book.id,
+      kind: 'epub',
+      getFraction: () => {
+        const location = lastLocationRef.current;
+        const cfi = positionCfiRef.current ?? location?.start.cfi ?? '';
+        const locations = locationsReadyRef.current ? epubRef.current?.locations : null;
+        return progressPercent(locations, cfi, location?.start.percentage ?? 0);
+      },
+      goToFraction: async (fraction) => {
+        const rendition = renditionRef.current;
+        const locations = locationsReadyRef.current ? epubRef.current?.locations : null;
+        if (!rendition || !initializedRef.current || !locations || locations.length() < 2) {
+          return;
+        }
+
+        const total = locations.length() - 1;
+        const index = Math.min(
+          total,
+          Math.max(0, Math.round(clampPercent(fraction) * total)),
+        );
+        const cfi = locations.cfiFromLocation(index);
+        if (typeof cfi !== 'string' || !cfi) return;
+
+        // Persist the position the reader chose before moving this pane to a
+        // linked position. The jump itself must not overwrite that row.
+        flush();
+        silentJumpUntilRef.current = performance.now() + 1500;
+        const result = await displayWithTimeout(rendition, cfi, 8000);
+        if (destroyedRef.current) return;
+        if (result !== 'ok') {
+          silentJumpUntilRef.current = 0;
+          return;
+        }
+        syncLocation(rendition);
+      },
+      getLabel: () => chapterLabelRef.current || displayTitle,
+      isReady: () => status === 'ready' && locationsReadyRef.current,
+    }),
+    [book.id, displayTitle, flush, status, syncLocation],
+  );
+  usePublishComparePane(paneHandle);
+
   /* ---------------------------------------------------------------- */
   /* Boot: load, restore, then start persisting                        */
   /* ---------------------------------------------------------------- */
 
   useEffect(() => {
+    if (typeof window === 'undefined' || chrome !== 'full') return;
+
+    const onEditor = (event: Event): void => {
+      const detail = (event as CustomEvent<{ open?: unknown }>).detail;
+      if (detail && typeof detail.open === 'boolean') {
+        setEditorOpen(detail.open);
+      }
+    };
+
+    window.addEventListener(MARKDOWN_EDITOR_EVENT, onEditor);
+    return () => window.removeEventListener(MARKDOWN_EDITOR_EVENT, onEditor);
+  }, [chrome]);
+
+  useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer) return;
+    if (editorOpen) return;
     if (typeof window === 'undefined') return;
 
     let cancelled = false;
@@ -1198,7 +1519,9 @@ export default function EpubReader({ book }: Props) {
     destroyedRef.current = false;
     initializedRef.current = false;
     persistEnabledRef.current = false;
+    silentJumpUntilRef.current = 0;
     deepLinkRef.current = false;
+    percentGenerationRef.current = null;
     lastLocationRef.current = null;
     locationsReadyRef.current = false;
     positionCfiRef.current = null;
@@ -1236,6 +1559,13 @@ export default function EpubReader({ book }: Props) {
       }
 
       if (rendition) {
+        try {
+          for (const contents of rendition.getContents()) {
+            clearSpeechHighlight(contents.document);
+          }
+        } catch {
+          // Already detached.
+        }
         try {
           rendition.off('relocated', handleRelocated);
           rendition.off('displayerror', handleDisplayError);
@@ -1488,13 +1818,15 @@ export default function EpubReader({ book }: Props) {
       contents.on?.('linkClicked', enablePersistence);
     };
 
-    const generateLocations = async (opened: EpubBook): Promise<void> => {
+    const generateLocations = async (
+      opened: EpubBook,
+      existing?: Promise<unknown>,
+    ): Promise<void> => {
       try {
-        // Deferred and sliced: the page map is only needed for the percent
-        // readout and the resume re-anchor, never for the first paint. On a
-        // 137-section book this keeps the main thread free while the book
-        // opens and the font settles.
-        await generateLocationsInIdle(opened.locations, countSections(opened));
+        // A percentage-only resume may already have started the build during
+        // boot. Await that queue instead of starting a second one.
+        if (existing) await existing;
+        else await generateLocationsInIdle(opened.locations, countSections(opened));
         if (cancelled || destroyedRef.current) return;
         if (opened.locations.length() === 0) return;
 
@@ -1612,6 +1944,13 @@ export default function EpubReader({ book }: Props) {
         ]);
         if (cancelled) return;
 
+        const deepLink =
+          chrome === 'full' ? readDeepLinkCfi(window.location.search) : null;
+        deepLinkRef.current = Boolean(deepLink);
+        // A deep link is a peek: it outranks stored progress but is not written
+        // back until the reader turns a page.
+        persistEnabledRef.current = !deepLink;
+
         let hasLocations = false;
         if (storedLocations) {
           try {
@@ -1624,11 +1963,62 @@ export default function EpubReader({ book }: Props) {
           }
         }
 
-        const deepLink = readDeepLinkCfi(window.location.search);
-        deepLinkRef.current = Boolean(deepLink);
-        // A deep link is a peek: it outranks stored progress but is not written
-        // back until the reader turns a page.
-        persistEnabledRef.current = !deepLink;
+        /**
+         * A rebuilt Markdown book carries `percent` with no CFI: Phase 1 drops
+         * the position because the old CFI points into deleted text. Resolve it
+         * to a real location before the first paint. A one-chapter Markdown
+         * file has no spine index to guess from, so a short location build is
+         * the only honest way to reach its old place; a large book falls back
+         * to the proportional spine section rather than waiting indefinitely.
+         * A fresh book (percent 0) never pays for this.
+         */
+        let percentTarget: string | number | null = null;
+        const savedPercent = savedProgress?.percent;
+        if (
+          !deepLink &&
+          !savedProgress?.cfi &&
+          typeof savedPercent === 'number' &&
+          Number.isFinite(savedPercent) &&
+          savedPercent > 0.001
+        ) {
+          const percentValue = savedPercent;
+          let exact: string | null = hasLocations
+            ? cfiAtPercent(opened.locations, percentValue)
+            : null;
+
+          if (!exact) {
+            try {
+              const generation = opened.locations.generate(LOCATIONS_CHARS);
+              // Keep the in-flight build: the idle pass below awaits this one
+              // instead of starting a second queue on the same Locations object.
+              percentGenerationRef.current = generation;
+              const generated = await withTimeout(generation, PERCENT_ANCHOR_TIMEOUT_MS);
+              if (cancelled) return;
+              if (generated !== 'timeout' && opened.locations.length() > 1) {
+                hasLocations = true;
+                locationsReadyRef.current = true;
+                exact = cfiAtPercent(opened.locations, percentValue);
+              }
+            } catch {
+              exact = null;
+            }
+          }
+
+          if (exact) {
+            percentTarget = exact;
+          } else {
+            // Never open page one: land on the spine section that contains the
+            // preserved fraction. The generated map still corrects the percent
+            // readout, and the next persisted CFI makes later opens exact.
+            const sections = countSections(opened);
+            if (sections > 0) {
+              percentTarget = Math.min(
+                sections - 1,
+                Math.max(0, Math.round(percentValue * (sections - 1))),
+              );
+            }
+          }
+        }
 
         // Refuse to display into a collapsed box. On a phone the viewer can
         // still be 0-height when the archive finishes opening (loading overlay,
@@ -1729,7 +2119,9 @@ export default function EpubReader({ book }: Props) {
 
         // Phase 9's note/highlight bridge. One pair of window listeners for the
         // life of the book; the rendition they target changes on a rebuild.
-        if (typeof window !== 'undefined') {
+        // Compact compare panes are not the route book, so they never consume
+        // the primary book's annotations.
+        if (typeof window !== 'undefined' && chrome === 'full') {
           window.addEventListener('rr:annotate', handleAnnotate);
           window.addEventListener('rr:unannotate', handleUnannotate);
         }
@@ -1900,13 +2292,16 @@ export default function EpubReader({ book }: Props) {
         await waitForReaderFont(appearanceRef.current, FIRST_PAINT_FONT_TIMEOUT_MS);
         if (cancelled) return;
 
-        const candidates: string[] = [];
+        const candidates: Array<string | number> = [];
         if (deepLink) candidates.push(deepLink);
         if (savedProgress?.cfi && savedProgress.cfi !== deepLink) {
           candidates.push(savedProgress.cfi);
         }
+        if (percentTarget !== null && !candidates.includes(percentTarget)) {
+          candidates.push(percentTarget);
+        }
 
-        let usedCandidate: string | null = null;
+        let usedCandidate: string | number | null = null;
         let displayed = false;
         let savedPageTimedOut = false;
 
@@ -2006,7 +2401,8 @@ export default function EpubReader({ book }: Props) {
           positionCfiRef.current = savedProgress?.cfi ?? live?.start.cfi ?? null;
           userMovedRef.current = false;
         } else {
-          positionCfiRef.current = live?.start.cfi ?? usedCandidate ?? null;
+          positionCfiRef.current =
+            live?.start.cfi ?? (typeof usedCandidate === 'string' ? usedCandidate : null);
           userMovedRef.current = !deepLink && !savedPageTimedOut;
         }
 
@@ -2108,7 +2504,7 @@ export default function EpubReader({ book }: Props) {
         if (!deepLink && !savedPageTimedOut) schedulePersist();
 
         if (!hasLocations) {
-          void generateLocations(opened);
+          void generateLocations(opened, percentGenerationRef.current ?? undefined);
         }
       } catch (error) {
         if (cancelled) return;
@@ -2133,7 +2529,9 @@ export default function EpubReader({ book }: Props) {
   }, [
     book.id,
     applyAppearance,
+    chrome,
     closeToc,
+    editorOpen,
     flush,
     handleAnnotate,
     handleDisplayError,
@@ -2177,6 +2575,65 @@ export default function EpubReader({ book }: Props) {
     });
     return () => observer.disconnect();
   }, [repaintPalette]);
+
+  /**
+   * Listen caption → transient in-text word mark.
+   *
+   * The caption band is the guaranteed layer; this paint is best effort. It
+   * only touches the rendered section's text nodes (never epub.js
+   * annotations), clears on pause/stop, on every relocation and on unmount,
+   * and silently gives up when the current section has no matching range — a
+   * moved chapter, a note-style range across inline markup or a detached
+   * iframe all leave the band authoritative.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined' || chrome !== 'full') return;
+
+    const onState = (event: Event): void => {
+      const detail = (event as CustomEvent<TtsCaptionStateDetail | undefined>).detail;
+      if (detail?.status === 'playing' || detail?.speaking === true) return;
+      clearSpeechHighlightInView();
+    };
+
+    const onBoundary = (event: Event): void => {
+      if (destroyedRef.current) return;
+      const detail = (event as CustomEvent<TtsCaptionBoundaryDetail | undefined>).detail;
+      if (!detail || typeof detail.sentence !== 'string' || !detail.sentence) return;
+
+      const rendition = renditionRef.current;
+      if (!rendition) return;
+
+      let documents: Document[] = [];
+      try {
+        for (const contents of rendition.getContents()) {
+          if (contents?.document) documents.push(contents.document);
+        }
+      } catch {
+        return;
+      }
+      if (documents.length === 0) return;
+
+      // `paintSpeechHighlight` clears the previous mark itself, except in a
+      // document the reader is actively selecting; the first section that
+      // contains the sentence wins and the rest keep no mark.
+      for (const doc of documents) {
+        try {
+          if (paintSpeechHighlight(doc, detail)) return;
+        } catch {
+          // A detached or hostile document leaves the caption in charge.
+        }
+      }
+    };
+
+    window.addEventListener(TTS_CAPTION_STATE_EVENT, onState);
+    window.addEventListener(TTS_CAPTION_BOUNDARY_EVENT, onBoundary);
+
+    return () => {
+      window.removeEventListener(TTS_CAPTION_STATE_EVENT, onState);
+      window.removeEventListener(TTS_CAPTION_BOUNDARY_EVENT, onBoundary);
+      clearSpeechHighlightInView();
+    };
+  }, [chrome, clearSpeechHighlightInView]);
 
   useEffect(() => {
     const element = viewerRef.current;
@@ -2320,7 +2777,7 @@ export default function EpubReader({ book }: Props) {
   }, [turn]);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || chrome !== 'full') return;
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
@@ -2353,7 +2810,7 @@ export default function EpubReader({ book }: Props) {
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closeToc, toggleToc, turn]);
+  }, [chrome, closeToc, toggleToc, turn]);
 
   /* ---------------------------------------------------------------- */
   /* Render                                                           */
@@ -2361,41 +2818,45 @@ export default function EpubReader({ book }: Props) {
 
   if (status === 'fatal') {
     const fatalDetail = t((fatal?.detail ?? 'reader.fatalDetailGeneric') as MessageKey);
-    return (
-      <ReaderProvider handle={handle}>
-        <ReaderState
-          kicker={t('reader.kicker')}
-          title={t(fatal?.title ?? 'reader.fatalTitle')}
-          body={<p>{t('reader.fatalBodyWithDetail', { detail: fatalDetail })}</p>}
-          tone="alert"
-          action={
-            <>
-              <a className="rr-reader-state__action" href="/">
-                {t('reader.goToLibrary')}
-              </a>
-              {deepLinkRef.current ? (
-                <button
-                  type="button"
-                  className="rr-reader-state__action"
-                  onClick={() => {
-                    clearDeepLinkCfi();
-                    window.location.reload();
-                  }}
-                >
-                  {t('reader.openWithoutCitation')}
-                </button>
-              ) : null}
+    const fatalState = (
+      <ReaderState
+        kicker={t('reader.kicker')}
+        title={t(fatal?.title ?? 'reader.fatalTitle')}
+        body={<p>{t('reader.fatalBodyWithDetail', { detail: fatalDetail })}</p>}
+        tone="alert"
+        action={
+          <>
+            <a className="rr-reader-state__action" href="/library">
+              {t('reader.goToLibrary')}
+            </a>
+            {deepLinkRef.current ? (
               <button
                 type="button"
                 className="rr-reader-state__action"
-                onClick={() => window.location.reload()}
+                onClick={() => {
+                  clearDeepLinkCfi();
+                  window.location.reload();
+                }}
               >
-                {t('reader.reloadReader')}
+                {t('reader.openWithoutCitation')}
               </button>
-            </>
-          }
-        />
-      </ReaderProvider>
+            ) : null}
+            <button
+              type="button"
+              className="rr-reader-state__action"
+              onClick={() => window.location.reload()}
+            >
+              {t('reader.reloadReader')}
+            </button>
+          </>
+        }
+      />
+    );
+
+    return compact ? (
+      fatalState
+    ) : (
+      <ReaderProvider handle={handle}>{fatalState}</ReaderProvider>
     );
   }
 
@@ -2407,6 +2868,13 @@ export default function EpubReader({ book }: Props) {
   const bar = (
     <ReaderBar
       variant="epub"
+      compact={compact}
+      dock={dockBar}
+      remove={
+        compact && onRemove
+          ? { label: t('compare.removePane', { title: displayTitle }), onRemove }
+          : undefined
+      }
       title={displayTitle}
       subtitle={
         chapterTitle || (status === 'opening' ? t('reader.opening') : t('reader.reading'))
@@ -2438,7 +2906,7 @@ export default function EpubReader({ book }: Props) {
           canNext={!atEnd}
           showButtons={effectiveFlow === 'fixed'}
           disabled={status === 'opening'}
-          inputId="epub-page-input"
+          inputId={compact ? `epub-page-${book.id}` : 'epub-page-input'}
           onPrev={() => void turn('prev')}
           onNext={() => void turn('next')}
           onJump={(page) => void goToPage(page)}
@@ -2454,10 +2922,13 @@ export default function EpubReader({ book }: Props) {
     />
   );
 
-  return (
-    <ReaderProvider handle={handle}>
+  // Markdown editing owns the screen; the modal editor dialog is the only
+  // surface and the reader must not paint, scroll or persist beneath it.
+  if (editorOpen) return null;
+
+  const reader = (
       <section
-        className="rr-epub"
+        className={`rr-epub${compact ? ' rr-epub--compact' : ''}`}
         data-margin={margin}
         data-flow={effectiveFlow}
         data-direction={viewPrefs.direction}
@@ -2533,13 +3004,13 @@ export default function EpubReader({ book }: Props) {
                       {
                         id: 'retry',
                         label: t('common.tryAgain'),
-                        autoFocus: true,
+                        autoFocus: !compact,
                         onClick: () => void retry(),
                       },
                     ]
                   : []),
                 ...(fault.library
-                  ? [{ id: 'library', label: t('reader.library'), href: '/' }]
+                  ? [{ id: 'library', label: t('reader.library'), href: '/library' }]
                   : []),
                 {
                   id: 'dismiss',
@@ -2558,7 +3029,7 @@ export default function EpubReader({ book }: Props) {
           ) : null}
         </div>
 
-        <ReaderLiveRegion announcement={announcement} />
+        {compact ? null : <ReaderLiveRegion announcement={announcement} />}
 
         <ReaderTocDrawer
           open={tocOpen}
@@ -2570,6 +3041,14 @@ export default function EpubReader({ book }: Props) {
         />
 
       </section>
+  );
+
+  // A compare pane still gets a provider so its own zoom control resolves to
+  // this reader's handle via `nearby`; it just must not publish globally,
+  // otherwise a second pane would hijack the shared handle.
+  return (
+    <ReaderProvider handle={handle} publish={!compact}>
+      {reader}
     </ReaderProvider>
   );
 }
