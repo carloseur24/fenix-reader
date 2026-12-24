@@ -36,6 +36,7 @@ export default function ReaderTocDrawer({
   onSelect,
 }: Props) {
   const { t } = useT();
+  const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<View>('toc');
@@ -53,7 +54,51 @@ export default function ReaderTocDrawer({
       dialog?.querySelector<HTMLElement>('.rr-toc__action--close');
     target?.focus();
 
+    // Compare panes mount this drawer inside a pane that starts below the
+    // compare toolbar, so the pane-scoped absolute drawer would hang from the
+    // wrong edge. Anchor it to the window under the reader top bar instead.
+    // The measurement is imperative on the node: this component renders null
+    // during SSR, so state or a layout effect would warn.
+    const root = rootRef.current;
+    let releaseAnchor: (() => void) | undefined;
+
+    if (root && root.closest('.compare-pane') !== null) {
+      const applyAnchor = (): void => {
+        // A chrome candidate only anchors the drawer when its box has height:
+        // in compare mode `#reader-top-bar-slot` is empty and reports a
+        // zero-height rect, which would pin the drawer to `top: 0` over the
+        // phone top bar. Fall through to the pane head, then to 0.
+        let top = 0;
+        const candidates = [
+          '[data-reader-topbar]',
+          '.app--reader > .pane > .pane__head',
+          '.app > .pane > .pane__head',
+        ];
+        for (const selector of candidates) {
+          const chrome = document.querySelector<HTMLElement>(selector);
+          if (!chrome) continue;
+          const rect = chrome.getBoundingClientRect();
+          if (rect.height > 0) {
+            top = Math.max(0, rect.bottom);
+            break;
+          }
+        }
+        root.style.setProperty('--rr-toc-top', `${top}px`);
+      };
+
+      root.dataset.anchor = 'window';
+      applyAnchor();
+      window.addEventListener('resize', applyAnchor);
+
+      releaseAnchor = () => {
+        window.removeEventListener('resize', applyAnchor);
+        delete root.dataset.anchor;
+        root.style.removeProperty('--rr-toc-top');
+      };
+    }
+
     return () => {
+      releaseAnchor?.();
       const target = returnFocusRef.current;
       returnFocusRef.current = null;
       if (target && document.contains(target)) target.focus();
@@ -100,7 +145,7 @@ export default function ReaderTocDrawer({
   ];
 
   return (
-    <div className="rr-toc" role="presentation">
+    <div className="rr-toc" role="presentation" ref={rootRef}>
       <button
         type="button"
         className="rr-toc__scrim"
