@@ -95,6 +95,26 @@ export const chat = {
 
   'chat.copyFailed': 'No se pudo copiar',
 
+  'chat.readAloud': 'Leer en voz alta',
+
+  'chat.readAloudPause': 'Pausar',
+
+  'chat.readAloudStop': 'Detener',
+
+  'chat.readAloudAria': 'Leer en voz alta: {label}',
+
+  'chat.readAloudPauseAria': 'Pausar la lectura: {label}',
+
+  'chat.readAloudStopAria': 'Detener la lectura: {label}',
+
+  'chat.voiceLanguage': 'Voz: {language}',
+
+  'chat.dictationStart': 'Dictar mensaje',
+
+  'chat.dictationStop': 'Detener el dictado',
+
+  'chat.dictationListening': 'Escuchando…',
+
   'chat.regenerate': 'Regenerar',
 
   'chat.regenerateAria': 'Regenerar esta respuesta',
