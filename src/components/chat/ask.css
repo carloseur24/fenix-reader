@@ -63,6 +63,22 @@
   gap: var(--study-space-2);
 }
 
+/* Subtle hosted-mode marker: no key, no setup. */
+.ask-badge {
+  flex: none;
+  padding: 3px 8px;
+  border: var(--study-border);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  line-height: var(--leading-snug);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .ask-icon {
   appearance: none;
   display: inline-grid;
@@ -695,6 +711,18 @@
   line-height: 1;
 }
 
+/* A group mention is a context selector: the chip shows its size, and an
+   unknown slug keeps the dashed "missing" treatment instead of blocking send. */
+.ask-chip__count {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ask-chip--group:not(.is-missing) .ask-chip__kind {
+  color: var(--accent-text);
+}
+
 .ask-provider {
   display: flex;
   flex-wrap: wrap;
@@ -940,6 +968,13 @@
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
+}
+
+.ask-picker__handle {
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-weight: var(--weight-regular);
 }
 
 .ask-picker__meta {
