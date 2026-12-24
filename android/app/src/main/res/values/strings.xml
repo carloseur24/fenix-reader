@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Host binding for Digital Asset Links. The fingerprint list lives in the
+    deployed /.well-known/assetlinks.json; this string only declares which web
+    origin the app trusts. Keep the host in sync with android/twa-manifest.json.
+-->
+<resources>
+    <string name="assetStatements">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://fenix-reader.netlify.app\"
+            }
+        }]
+    </string>
+
+    <!--
+        Web Share Target details handed to android-browser-helper. Keep the
+        host and action in sync with android/twa-manifest.json and the web
+        manifest's share_target. The action must be absolute here, and every
+        double quote must be escaped for the Android resource compiler.
+    -->
+    <string name="shareTarget">{\"action\":\"https://fenix-reader.netlify.app/share-target\",\"method\":\"POST\",\"enctype\":\"multipart/form-data\",\"params\":{\"files\":[{\"name\":\"file\",\"accept\":[\"application/epub+zip\",\"application/pdf\",\"text/markdown\",\"text/x-markdown\"]}]}}</string>
+</resources>

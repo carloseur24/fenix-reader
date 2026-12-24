@@ -226,6 +226,49 @@
   gap: var(--space-2);
 }
 
+/* Vocabulary capture ------------------------------------------------------- */
+
+.prefs__toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.prefs__toggle input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-text);
+}
+
+.prefs__toggle-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.prefs__toggle-label {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.prefs__toggle-hint {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.prefs__note--error {
+  padding-left: var(--space-2);
+  border-left: var(--hairline) solid var(--accent);
+  color: var(--ink);
+}
+
 /* Reading defaults --------------------------------------------------------- */
 
 .prefs__defaults {

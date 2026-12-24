@@ -1,0 +1,102 @@
+---
+/**
+ * Landing footer. Server-rendered; the only interactivity is ordinary links.
+ * The language links are real URLs with `hreflang`, so a crawler and a reader
+ * without JavaScript both see the alternate language.
+ */
+import Wordmark from '../brand/Wordmark.astro';
+import type { FooterCopy, LandingLocale } from './copy';
+
+interface Props {
+  copy: FooterCopy;
+  locale: LandingLocale;
+}
+
+const { copy, locale } = Astro.props;
+const homeHref = locale === 'es' ? '/es/' : '/';
+const isEnglish = locale === 'en';
+---
+
+<footer class="landing-footer">
+  <div class="landing-footer__inner">
+    <div class="landing-footer__brand">
+      <a class="landing-footer__home" href={homeHref} aria-label="fenixReader">
+        <Wordmark size="sm" />
+      </a>
+      <p class="landing-footer__tagline">{copy.tagline}</p>
+    </div>
+
+    <nav class="landing-footer__nav" aria-labelledby="footer-read-title">
+      <h2 class="landing-footer__heading" id="footer-read-title">
+        {copy.productHeading}
+      </h2>
+      <ul class="landing-footer__list">
+        <li><a href="/library">{copy.library}</a></li>
+        <li><a href="#features">{copy.features}</a></li>
+        <li><a href="#plans">{copy.plans}</a></li>
+      </ul>
+    </nav>
+
+    <nav class="landing-footer__nav" aria-labelledby="footer-legal-title">
+      <h2 class="landing-footer__heading" id="footer-legal-title">
+        {copy.legalHeading}
+      </h2>
+      <ul class="landing-footer__list">
+        <li>
+          <a href="/privacy" hreflang="en" lang={isEnglish ? undefined : 'en'}>
+            {copy.privacy}
+          </a>
+        </li>
+        <li>
+          <a href="/terms" hreflang="en" lang={isEnglish ? undefined : 'en'}>
+            {copy.terms}
+          </a>
+        </li>
+        <li>
+          <a href="/support" hreflang="en" lang={isEnglish ? undefined : 'en'}>
+            {copy.support}
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <nav class="landing-footer__nav" aria-labelledby="footer-language-title">
+      <h2 class="landing-footer__heading" id="footer-language-title">
+        {copy.languageHeading}
+      </h2>
+      <ul class="landing-footer__list">
+        <li>
+          <a
+            href="/"
+            hreflang="en"
+            lang="en"
+            aria-current={isEnglish ? 'page' : undefined}
+          >
+            {copy.english}
+          </a>
+        </li>
+        <li>
+          <a
+            href="/es/"
+            hreflang="es"
+            lang="es"
+            aria-current={isEnglish ? undefined : 'page'}
+          >
+            {copy.spanish}
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="landing-footer__base">
+      <p>{copy.note}</p>
+      <a
+        href={isEnglish ? '/es/' : '/'}
+        hreflang={isEnglish ? 'es' : 'en'}
+        lang={isEnglish ? 'es' : 'en'}
+      >
+        {isEnglish ? copy.spanish : copy.english}
+      </a>
+    </div>
+  </div>
+</footer>

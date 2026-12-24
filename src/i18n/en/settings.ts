@@ -12,6 +12,16 @@ export const settings = {
   'settings.lede':
     'Bring your own key. Nothing is sent to fenixReader — requests go from this page to the provider you choose.',
 
+  'settings.hostedLede':
+    'AI is included with your plan. There is nothing to configure here.',
+
+  'settings.hostedModel': 'Model: {provider} · {model}',
+
+  'settings.hostedModelGeneric': 'The model is chosen by the server.',
+
+  'settings.hostedPrivacy':
+    'Questions go through this app’s server, which holds the provider key. The provider receives your question and the passages it cites; the key never reaches this browser.',
+
   'settings.provider': 'Provider',
 
   'settings.providerDocs': 'Provider docs ↗',

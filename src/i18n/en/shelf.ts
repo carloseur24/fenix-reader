@@ -10,13 +10,47 @@ export const shelf = {
   'shelf.emptyTitle': 'Nothing here yet.',
 
   'shelf.emptyBody':
-    'Drop an EPUB or PDF anywhere on this page, or choose a file. Books stay in this browser — nothing is uploaded.',
+    'Drop an EPUB, PDF or Markdown file anywhere on this page, or choose a file. Books stay in this browser — nothing is uploaded.',
 
   'shelf.chooseFiles': 'Choose files',
+
+  'shelf.mdHint':
+    'Markdown is converted to an EPUB, with its headings as the table of contents.',
+
+  'shelf.mdNoTitle': 'No H1 heading was found, so the filename became the title.',
 
   'shelf.allBooks': 'All books',
 
   'shelf.titleCount': '{count} {titles}',
+
+  'shelf.compare': 'Compare',
+
+  'shelf.comparePickerLabel': 'Books to compare',
+
+  'shelf.compareCount': '{count} of {max} selected',
+
+  'shelf.compareHint': 'Pick two or three books to compare.',
+
+  'shelf.compareNeedMore': 'Pick at least one more book.',
+
+  'shelf.compareLimit': 'Three books is the maximum.',
+
+  'shelf.compareOrderHint': 'The first book you pick opens as the main book.',
+
+  'shelf.compareStart': 'Compare {count} books',
+
+  'shelf.compareSelect': 'Select {title} for comparison',
+
+  'shelf.compareDeselect':
+    'Remove {title} from the comparison (selection {index} of {max})',
+
+  'shelf.compareAdd': 'Add to compare',
+
+  'shelf.compareAddTitle': 'Start a comparison with {title}',
+
+  'shelf.compareRemove': 'Remove {title} from the comparison',
+
+  'shelf.compareNeedsTwo': 'Add at least two books to compare them.',
 
   'shelf.bookCount': '{count} {books}',
 
@@ -36,13 +70,13 @@ export const shelf = {
 
   'shelf.phaseReading': 'reading the file',
 
-  'shelf.phaseParsing': 'parsing the EPUB',
+  'shelf.phaseParsing': 'preparing the book',
 
   'shelf.phaseSaving': 'saving to this browser',
 
   'shelf.dropToAdd': 'Drop to add to your library',
 
-  'shelf.acceptedFormats': '.epub · .pdf',
+  'shelf.acceptedFormats': '.epub · .pdf · .md',
 
   'shelf.removeBook': 'Remove book',
 
@@ -63,16 +97,88 @@ export const shelf = {
 
   'shelf.duplicate': '“{title}” was already in your library — moved to the top.',
 
+  'shelf.conflictKicker': 'Duplicate title',
+
+  'shelf.conflictTitle': 'This book is already in your library',
+
+  'shelf.conflictBody':
+    'You are importing “{file}”, which has the same title and author as a book you already have.',
+
+  'shelf.conflictExisting': 'Already in your library',
+
+  'shelf.conflictIncoming': 'You are importing',
+
+  'shelf.conflictReplace': 'Replace the existing book',
+
+  'shelf.conflictReplaceHint':
+    'Uses the new file. Reading progress and the saved position are deleted. Notes, bookmarks and chat are kept, but their highlights may no longer line up with the new text.',
+
+  'shelf.conflictRename': 'Import as a copy',
+
+  'shelf.conflictRenameHint':
+    'Keeps the existing book exactly as it is and adds the new file with a numbered title.',
+
+  'shelf.replaced': 'Replaced “{title}”. Progress was reset; notes and bookmarks were kept.',
+
+  'shelf.renamed': 'Imported as “{title}”. The existing book was left untouched.',
+
+  'shelf.importCancelled': 'Import cancelled. “{name}” was not added.',
+
   'shelf.removed': 'Removed “{title}”.',
 
   'shelf.removedWithItems': 'Removed “{title}” and {count} saved {items}.',
 
   'shelf.importSkipped':
-    '{count} {files} skipped: only .epub and .pdf can be imported.',
+    '{count} {files} skipped: only .epub, .pdf and .md can be imported.',
 
   'shelf.importAlreadyRunning': 'An import is already running. Wait for it to finish.',
 
   'shelf.importMoreFailed': '{count} more files could not be imported.',
+
+  'shelf.shareKicker': 'Shared with fenixReader',
+
+  'shelf.openKicker': 'Opened with fenixReader',
+
+  'shelf.sharePromptTitle': 'Import the shared file?',
+
+  'shelf.sharePromptTitleMany': 'Import {count} shared files?',
+
+  'shelf.sharePromptBody':
+    'It stays in this browser — nothing is uploaded. Importing uses the same checks as the file picker.',
+
+  'shelf.sharePromptImport': 'Import file',
+
+  'shelf.sharePromptImportMany': 'Import {count} files',
+
+  'shelf.sharePromptDismiss': 'Not now',
+
+  'shelf.shareDismissed': 'Nothing was imported.',
+
+  'shelf.shareReading': 'Reading the shared file…',
+
+  'shelf.shareExpired':
+    'That shared file is no longer available. Share it again, or choose it from your files.',
+
+  'shelf.shareMissingSome': 'Some shared files were no longer available.',
+
+  'shelf.shareUnreadable': 'The shared file could not be read. Try sharing it again.',
+
+  'shelf.shareUnsupported':
+    'That file type cannot be imported. Only EPUB, PDF and Markdown are accepted.',
+
+  'shelf.shareTooLarge': 'That file is larger than 64 MB and was not imported.',
+
+  'shelf.shareEmpty': 'No file arrived with that share. Try sharing it again.',
+
+  'shelf.shareSomeSkipped':
+    'Some shared files were skipped. Only EPUB, PDF and Markdown under 64 MB can be imported.',
+
+  'shelf.twaBillingKicker': 'Android app',
+
+  'shelf.twaBillingTitle': 'Billing is not available in the Android app yet',
+
+  'shelf.twaBillingBody':
+    'Plans and checkout stay on the web for now. Nothing is charged or purchased inside the app.',
 
   'shelf.removeFailed': 'Could not remove “{title}”: {reason}',
 
@@ -97,6 +203,26 @@ export const shelf = {
   'shelf.unknownAuthor': 'Unknown author',
 
   'shelf.pdfDocument': 'PDF document',
+
+  'shelf.markdownDocument': 'Markdown document',
+
+  'shelf.markdownBadge': 'MD',
+
+  'shelf.webBadge': 'Web',
+
+  'shelf.translatedBadge': 'Translated',
+
+  'shelf.translationBadgeTitle': 'Machine translation · private copy · {language}',
+
+  'shelf.webDocument': 'Web article',
+
+  'shelf.details': 'Details',
+
+  'shelf.sourcePage': 'Source page',
+
+  'shelf.webFrom': 'From {domain}',
+
+  'shelf.webImagesSkipped': 'Some images could not be included.',
 
   'shelf.removeFromLibrary': 'Remove from library',
 

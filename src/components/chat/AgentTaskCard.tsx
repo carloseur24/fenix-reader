@@ -15,6 +15,7 @@ import { loadOutline, type StudyOutline } from '../../lib/study/outline';
 import { useT, type MessageKey } from '../../i18n';
 import AgentPlan from './AgentPlan';
 import Markdown from './Markdown';
+import ReadAloudButton from './ReadAloudButton';
 import { skillLabelFor } from './AgentStep';
 import CitationChips from './study/CitationChips';
 import { splitAnswer } from './bridge/markers';
@@ -170,6 +171,9 @@ export default function AgentTaskCard({
       : '';
 
   const lastStep = task.steps[total - 1];
+  const selection = task.selection;
+  const taskSelectionText =
+    selection && typeof selection.text === 'string' ? selection.text.trim() : '';
   const finalAnswer =
     task.status === 'done' && lastStep?.status === 'done' ? lastStep.answer.trim() : '';
   const finalBody = finalAnswer ? splitAnswer(finalAnswer).body : '';
@@ -206,11 +210,23 @@ export default function AgentTaskCard({
     <article
       className={`ask-task is-${task.status}`}
       aria-labelledby={goalId}
+      data-task-id={task.id}
       data-task-status={task.status}
     >
       <header className="ask-task__head">
         <div className="ask-task__heading">
           <p className="ask-task__kicker">{t('ask.taskCardLabel')}</p>
+          {taskSelectionText ? (
+            <blockquote
+              className="chat-quote chat-quote--task"
+              dir="auto"
+              title={taskSelectionText}
+              data-task-selection="true"
+            >
+              <span className="visually-hidden">{t('ask.quoteLabel')}: </span>
+              {taskSelectionText}
+            </blockquote>
+          ) : null}
           <h4 className="ask-task__goal" id={goalId}>
             {task.goal}
           </h4>
@@ -296,7 +312,14 @@ export default function AgentTaskCard({
         <section className="ask-task__final" aria-label={t('ask.finalAnswer')}>
           <h5 className="ask-task__final-title">{t('ask.finalAnswer')}</h5>
           {finalBody ? (
-            <Markdown text={finalBody} />
+            <>
+              <Markdown text={finalBody} />
+              <ReadAloudButton
+                text={finalBody}
+                label={t('ask.finalAnswer')}
+                scope="task"
+              />
+            </>
           ) : (
             <p className="ask-status">{t('ask.emptyAnswer')}</p>
           )}

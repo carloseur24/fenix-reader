@@ -13,6 +13,7 @@ import {
   type Route,
 } from '@playwright/test';
 import {
+  askPickerSection,
   BOOK,
   connectAskProvider,
   importViaHook,
@@ -148,8 +149,8 @@ async function selectContext(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Add context' }).click();
   const picker = page.locator('.ask-picker');
   await expect(picker).toBeVisible();
-  await picker.locator('.ask-picker__section').nth(0).locator('input[type="checkbox"]').first().check();
-  await picker.locator('.ask-picker__section').nth(1).locator('input[type="checkbox"]').first().check();
+  await askPickerSection(page, 'Notes').locator('input[type="checkbox"]').first().check();
+  await askPickerSection(page, 'Bookmarks').locator('input[type="checkbox"]').first().check();
   await picker.getByRole('button', { name: 'Done' }).click();
   await expect(picker).toBeHidden();
   await expect(page.locator('.ask-chip--ref')).toHaveCount(2);
@@ -199,8 +200,8 @@ test('a mocked task moves through plan → steps → the final answer', async ({
       route,
       skillJson(
         'The second step answered the goal.',
-        'The final answer names the loop. [ch 1 · §A first movement]',
-        [{ chapter: 1, label: 'A first movement' }],
+        'The final answer names the loop. [ch 2 · §A first movement]',
+        [{ chapter: 2, label: 'A first movement' }],
       ),
     );
   });
@@ -228,9 +229,10 @@ test('a mocked task moves through plan → steps → the final answer', async ({
   await expect(final).toBeVisible();
   await expect(final).toContainText('The final answer names the loop.');
   const finalText = await final.innerText();
-  expect(finalText).not.toContain('[ch 1');
+  expect(finalText).not.toContain('[ch 2');
   expect(finalText).not.toContain('§A first movement');
-  await expect(final.locator('.ask-cite')).toHaveText('1 · A first movement');
+  // Entry 1 is "The Quiet Room"; the first section, "A first movement", is entry 2.
+  await expect(final.locator('.study-cite')).toHaveText('ch 2 · A first movement');
 
   // Two step calls, both real requests to the mocked provider.
   expect(requests.filter((request) => !request.system.includes('You plan short study tasks'))).toHaveLength(2);

@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getAiConfig } from '../../lib/ai';
 import {
   deleteProviderKey,
   getStoredKeyStatus,
@@ -70,6 +71,10 @@ interface TestResult {
 
 export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onClose }: Props) {
   const { t } = useT();
+  const ai = getAiConfig();
+  // Hosted mode owns the key on the server. There is no provider, key, model or
+  // endpoint to edit on this device, so the whole BYOK block is not rendered.
+  const hosted = ai.mode === 'hosted';
   const provider = getProvider(prefs.provider) ?? PROVIDERS[0]!;
 
   const [status, setStatus] = useState<StoredKeyStatus | null>(null);
@@ -165,6 +170,11 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
 
   // Status + catalogue follow the selected provider.
   useEffect(() => {
+    if (hosted) {
+      setStatus(null);
+      setStatusLoaded(true);
+      return undefined;
+    }
     let cancelled = false;
     setStatus(null);
     setStatusLoaded(false);
@@ -211,7 +221,7 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
     return () => {
       cancelled = true;
     };
-  }, [provider.id]);
+  }, [provider.id, hosted]);
 
   // The model/base drafts follow a provider switch (not every prefs change, or
   // typing would be overwritten by the temperature slider).
@@ -221,6 +231,12 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
   }, [prefs.provider]);
 
   useEffect(() => {
+    // Hosted mode has no reader key or endpoint; model discovery would be a
+    // doomed network call, not a useful list.
+    if (hosted) {
+      setModelsLoading(false);
+      return undefined;
+    }
     let cancelled = false;
     const controller = new AbortController();
     setModelsLoading(true);
@@ -245,15 +261,16 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
     };
     // `keyVersion` re-runs discovery after a key is saved or removed; the base
     // URL is refreshed explicitly by saveBaseUrl/refreshModels.
-  }, [provider.id, keyVersion]);
+  }, [provider.id, keyVersion, hosted]);
 
   // Do not steal focus while the status is still loading. Once we know the
   // provider has no usable key, put the cursor in the only field that helps.
   useEffect(() => {
+    if (hosted) return;
     if (statusLoaded && ((!status && !provider.keyOptional) || showKeyInput)) {
       keyRef.current?.focus();
     }
-  }, [statusLoaded, status, showKeyInput, provider.keyOptional]);
+  }, [hosted, statusLoaded, status, showKeyInput, provider.keyOptional]);
 
   const saveKey = async () => {
     const value = keyInput.trim();
@@ -470,6 +487,8 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
         aria-modal="true"
         aria-labelledby="chat-settings-title"
         tabIndex={-1}
+        data-settings-mode={hosted ? 'hosted' : 'byok'}
+        data-settings-byok={hosted ? 'false' : 'true'}
       >
       <header className="chat-settings__head">
         <div>
@@ -489,208 +508,228 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
         </button>
       </header>
 
-      <p className="chat-settings__lede">{t('settings.lede')}</p>
+      <p className="chat-settings__lede">
+        {hosted ? t('settings.hostedLede') : t('settings.lede')}
+      </p>
 
-      {/* Provider ------------------------------------------------------- */}
-      <div className="chat-field">
-        <label className="chat-field__label" htmlFor="chat-provider">
-          {t('settings.provider')}
-        </label>
-        <select
-          id="chat-provider"
-          className="chat-input"
-          value={provider.id}
-          onChange={(event) => changeProvider(event.target.value as ProviderId)}
-        >
-          {PROVIDERS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.labelKey ? t(option.labelKey) : option.label}
-            </option>
-          ))}
-        </select>
-        {provider.noteKey ? <p className="chat-note">{t(provider.noteKey)}</p> : null}
-        <a
-          className="chat-doclink"
-          href={provider.docsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t('settings.providerDocs')}
-        </a>
-      </div>
+      {hosted ? (
+        <div className="chat-field" data-settings-hosted="true">
+          <p className="chat-note" data-settings-hosted-model={ai.hostedModel || 'server'}>
+            {ai.hostedModel
+              ? t('settings.hostedModel', {
+                  provider: ai.hostedProviderLabel,
+                  model: ai.hostedModel,
+                })
+              : t('settings.hostedModelGeneric')}
+          </p>
+          <p className="chat-note">{t('settings.hostedPrivacy')}</p>
+        </div>
+      ) : null}
 
-      {/* Key ------------------------------------------------------------ */}
-      <div className="chat-field">
-        <span className="chat-field__label">
-          {t('settings.apiKey')} {provider.keyOptional ? <span className="chat-field__optional">({t('settings.optional')})</span> : null}
-        </span>
+      {!hosted ? (
+        <>
+          {/* Provider ------------------------------------------------------- */}
+          <div className="chat-field">
+            <label className="chat-field__label" htmlFor="chat-provider">
+              {t('settings.provider')}
+            </label>
+            <select
+              id="chat-provider"
+              className="chat-input"
+              value={provider.id}
+              onChange={(event) => changeProvider(event.target.value as ProviderId)}
+            >
+              {PROVIDERS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.labelKey ? t(option.labelKey) : option.label}
+                </option>
+              ))}
+            </select>
+            {provider.noteKey ? <p className="chat-note">{t(provider.noteKey)}</p> : null}
+            <a
+              className="chat-doclink"
+              href={provider.docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('settings.providerDocs')}
+            </a>
+          </div>
 
-        {status && !showKeyInput ? (
-          <div className="chat-status">
-            <span className="chat-status__key">
-              <CheckIcon size={13} /> {t('settings.saved')} · <code>{status.hint}</code>
+          {/* Key ------------------------------------------------------------ */}
+          <div className="chat-field">
+            <span className="chat-field__label">
+              {t('settings.apiKey')} {provider.keyOptional ? <span className="chat-field__optional">({t('settings.optional')})</span> : null}
             </span>
-            <span className="chat-status__actions">
-              <button
-                type="button"
-                className="chat-linkbtn"
-                onClick={() => {
-                  setShowKeyInput(true);
-                  setKeyInput('');
-                  setKeyError(null);
-                }}
-              >
-                {t('settings.replace')}
-              </button>
-              {confirmDelete ? (
-                <>
+
+            {status && !showKeyInput ? (
+              <div className="chat-status">
+                <span className="chat-status__key">
+                  <CheckIcon size={13} /> {t('settings.saved')} · <code>{status.hint}</code>
+                </span>
+                <span className="chat-status__actions">
                   <button
                     type="button"
-                    className="chat-linkbtn chat-linkbtn--danger"
-                    onClick={() => void removeKey()}
-                    disabled={keyBusy}
+                    className="chat-linkbtn"
+                    onClick={() => {
+                      setShowKeyInput(true);
+                      setKeyInput('');
+                      setKeyError(null);
+                    }}
                   >
-                    {t('settings.removeConfirm')}
+                    {t('settings.replace')}
                   </button>
-                  <button type="button" className="chat-linkbtn" onClick={() => setConfirmDelete(false)}>
-                    {t('common.cancel')}
-                  </button>
-                </>
-              ) : (
+                  {confirmDelete ? (
+                    <>
+                      <button
+                        type="button"
+                        className="chat-linkbtn chat-linkbtn--danger"
+                        onClick={() => void removeKey()}
+                        disabled={keyBusy}
+                      >
+                        {t('settings.removeConfirm')}
+                      </button>
+                      <button type="button" className="chat-linkbtn" onClick={() => setConfirmDelete(false)}>
+                        {t('common.cancel')}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="chat-linkbtn chat-linkbtn--danger"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <TrashIcon size={12} /> {t('settings.remove')}
+                    </button>
+                  )}
+                </span>
+              </div>
+            ) : (
+              <div className="chat-keyrow">
+                <input
+                  ref={keyRef}
+                  id="chat-key"
+                  className="chat-input"
+                  type="password"
+                  value={keyInput}
+                  placeholder={
+                    provider.keyHintKey
+                      ? t(provider.keyHintKey)
+                      : provider.keyHint
+                        ? t('settings.pasteKey', { hint: provider.keyHint })
+                        : provider.keyOptional
+                          ? t('settings.optionalApiKey')
+                          : t('settings.pasteApiKey')
+                  }
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-label={t('settings.apiKeyFor', { provider: provider.label })}
+                  onChange={(event) => setKeyInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void saveKey();
+                    }
+                  }}
+                  aria-describedby="chat-key-privacy"
+                />
                 <button
                   type="button"
-                  className="chat-linkbtn chat-linkbtn--danger"
-                  onClick={() => setConfirmDelete(true)}
+                  className="chat-btn chat-btn--primary"
+                  onClick={() => void saveKey()}
+                  disabled={!keyInput.trim() || keyBusy}
                 >
-                  <TrashIcon size={12} /> {t('settings.remove')}
+                  {keyBusy ? t('common.saving') : t('settings.saveKey')}
                 </button>
-              )}
-            </span>
+                {status ? (
+                  <button
+                    type="button"
+                    className="chat-btn"
+                    onClick={() => {
+                      setShowKeyInput(false);
+                      setKeyInput('');
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                ) : null}
+              </div>
+            )}
+
+            {keyError ? (
+              <p className="chat-status chat-status--error" role="alert">
+                {keyError}
+              </p>
+            ) : null}
+
+            <p className="chat-note" id="chat-key-privacy">
+              {t('settings.keyPrivacy')}
+            </p>
           </div>
-        ) : (
-          <div className="chat-keyrow">
-            <input
-              ref={keyRef}
-              id="chat-key"
-              className="chat-input"
-              type="password"
-              value={keyInput}
-              placeholder={
-                provider.keyHintKey
-                  ? t(provider.keyHintKey)
-                  : provider.keyHint
-                    ? t('settings.pasteKey', { hint: provider.keyHint })
-                    : provider.keyOptional
-                      ? t('settings.optionalApiKey')
-                      : t('settings.pasteApiKey')
-              }
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-label={t('settings.apiKeyFor', { provider: provider.label })}
-              onChange={(event) => setKeyInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void saveKey();
-                }
-              }}
-              aria-describedby="chat-key-privacy"
-            />
-            <button
-              type="button"
-              className="chat-btn chat-btn--primary"
-              onClick={() => void saveKey()}
-              disabled={!keyInput.trim() || keyBusy}
-            >
-              {keyBusy ? t('common.saving') : t('settings.saveKey')}
-            </button>
-            {status ? (
+
+          {/* Model ---------------------------------------------------------- */}
+          <div className="chat-field">
+            <label className="chat-field__label" htmlFor="chat-model">
+              {t('settings.model')}
+            </label>
+            <div className="chat-keyrow">
+              <input
+                id="chat-model"
+                className="chat-input"
+                type="text"
+                value={modelDraft}
+                list={datalistId}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={provider.defaultModel || t('settings.modelId')}
+                onChange={(event) => setModelDraft(event.target.value)}
+                onBlur={saveModel}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    saveModel();
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <datalist id={datalistId}>
+                {modelOptions.map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
               <button
                 type="button"
                 className="chat-btn"
-                onClick={() => {
-                  setShowKeyInput(false);
-                  setKeyInput('');
-                }}
+                onClick={() => void refreshModels(true)}
+                disabled={modelsLoading}
+                aria-label={t('settings.refreshModels')}
               >
-                {t('common.cancel')}
+                <RefreshIcon size={13} />
+                <span>{modelsLoading ? t('settings.loadingModels') : t('settings.refresh')}</span>
               </button>
-            ) : null}
+            </div>
+            <p className="chat-note">
+              {modelsLoading
+                ? t('settings.findingModels')
+                : catalog?.source === 'discovery'
+                  ? t(
+                      catalog.models.length === 1
+                        ? 'chat.modelsFromProviderOne'
+                        : 'settings.modelsFromProvider',
+                      { count: catalog.models.length },
+                    )
+                  : catalog?.source === 'cache'
+                    ? t('settings.cachedList', {
+                        date: new Date(catalog.fetchedAt).toLocaleDateString(),
+                      })
+                    : t('settings.builtinList')}
+              {catalog?.note ? ` ${t(catalog.note, catalog.noteVars)}` : ''}
+            </p>
+            <p className="chat-note">{t('settings.modelHint')}</p>
           </div>
-        )}
-
-        {keyError ? (
-          <p className="chat-status chat-status--error" role="alert">
-            {keyError}
-          </p>
-        ) : null}
-
-        <p className="chat-note" id="chat-key-privacy">
-          {t('settings.keyPrivacy')}
-        </p>
-      </div>
-
-      {/* Model ---------------------------------------------------------- */}
-      <div className="chat-field">
-        <label className="chat-field__label" htmlFor="chat-model">
-          {t('settings.model')}
-        </label>
-        <div className="chat-keyrow">
-          <input
-            id="chat-model"
-            className="chat-input"
-            type="text"
-            value={modelDraft}
-            list={datalistId}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={provider.defaultModel || t('settings.modelId')}
-            onChange={(event) => setModelDraft(event.target.value)}
-            onBlur={saveModel}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                saveModel();
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <datalist id={datalistId}>
-            {modelOptions.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-          <button
-            type="button"
-            className="chat-btn"
-            onClick={() => void refreshModels(true)}
-            disabled={modelsLoading}
-            aria-label={t('settings.refreshModels')}
-          >
-            <RefreshIcon size={13} />
-            <span>{modelsLoading ? t('settings.loadingModels') : t('settings.refresh')}</span>
-          </button>
-        </div>
-        <p className="chat-note">
-          {modelsLoading
-            ? t('settings.findingModels')
-            : catalog?.source === 'discovery'
-              ? t(
-                  catalog.models.length === 1
-                    ? 'chat.modelsFromProviderOne'
-                    : 'settings.modelsFromProvider',
-                  { count: catalog.models.length },
-                )
-              : catalog?.source === 'cache'
-                ? t('settings.cachedList', {
-                    date: new Date(catalog.fetchedAt).toLocaleDateString(),
-                  })
-                : t('settings.builtinList')}
-          {catalog?.note ? ` ${t(catalog.note, catalog.noteVars)}` : ''}
-        </p>
-        <p className="chat-note">{t('settings.modelHint')}</p>
-      </div>
+        </>
+      ) : null}
 
       {/* Language ------------------------------------------------------- */}
       <div className="chat-field">
@@ -710,134 +749,138 @@ export default function SettingsSheet({ prefs, onPrefsChange, onKeysChanged, onC
         <p className="chat-note">{t('settings.showTimingsHint')}</p>
       </div>
 
-      {/* Base URL / advanced -------------------------------------------- */}
-      <details
-        key={provider.id}
-        className="chat-advanced"
-        open={supportsEndpointOverride(provider) ? true : undefined}
-        onToggle={(event) => {
-          if (event.currentTarget.open) setAdvancedOpen(true);
-        }}
-      >
-        <summary className="chat-advanced__summary">
-          <GearIcon size={13} /> {t('settings.advanced')}
-        </summary>
+      {!hosted ? (
+        <>
+          {/* Base URL / advanced -------------------------------------------- */}
+          <details
+            key={provider.id}
+            className="chat-advanced"
+            open={supportsEndpointOverride(provider) ? true : undefined}
+            onToggle={(event) => {
+              if (event.currentTarget.open) setAdvancedOpen(true);
+            }}
+          >
+            <summary className="chat-advanced__summary">
+              <GearIcon size={13} /> {t('settings.advanced')}
+            </summary>
 
-        <div className="chat-field">
-          <label className="chat-field__label" htmlFor="chat-base-url">
-            {t('settings.baseUrl')}
-          </label>
-          <input
-            id="chat-base-url"
-            className="chat-input"
-            type="url"
-            inputMode="url"
-            spellCheck={false}
-            autoComplete="off"
-            disabled={!endpointOpen}
-            value={baseUrlDraft}
-            placeholder={provider.baseUrl || t('ask.baseUrlExample')}
-            aria-describedby="chat-base-host"
-            onChange={(event) => {
-              setBaseUrlDraft(event.target.value);
-              setPendingHost(null);
-              setEndpointError(null);
-            }}
-            onBlur={() => void saveBaseUrl()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void saveBaseUrl();
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <p className="chat-note" id="chat-base-host" aria-live="polite">
-            {draftHost ? (
-              <>
-                {t('ask.effectiveHost')} <code>{draftHost}</code>
-                {hostIsDefault || hostConfirmed
-                  ? ''
-                  : ` — ${t('ask.notProviderDefault')}`}
-              </>
-            ) : (
-              t('ask.pasteUrlForHost')
-            )}
-          </p>
-          {pendingHost ? (
-            <div className="chat-keyrow chat-keyrow--end">
-              <button
-                type="button"
-                className="chat-btn"
-                onClick={() => void confirmPendingEndpoint()}
-              >
-                {t('ask.confirmHost', { host: pendingHost })}
-              </button>
+            <div className="chat-field">
+              <label className="chat-field__label" htmlFor="chat-base-url">
+                {t('settings.baseUrl')}
+              </label>
+              <input
+                id="chat-base-url"
+                className="chat-input"
+                type="url"
+                inputMode="url"
+                spellCheck={false}
+                autoComplete="off"
+                disabled={!endpointOpen}
+                value={baseUrlDraft}
+                placeholder={provider.baseUrl || t('ask.baseUrlExample')}
+                aria-describedby="chat-base-host"
+                onChange={(event) => {
+                  setBaseUrlDraft(event.target.value);
+                  setPendingHost(null);
+                  setEndpointError(null);
+                }}
+                onBlur={() => void saveBaseUrl()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void saveBaseUrl();
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <p className="chat-note" id="chat-base-host" aria-live="polite">
+                {draftHost ? (
+                  <>
+                    {t('ask.effectiveHost')} <code>{draftHost}</code>
+                    {hostIsDefault || hostConfirmed
+                      ? ''
+                      : ` — ${t('ask.notProviderDefault')}`}
+                  </>
+                ) : (
+                  t('ask.pasteUrlForHost')
+                )}
+              </p>
+              {pendingHost ? (
+                <div className="chat-keyrow chat-keyrow--end">
+                  <button
+                    type="button"
+                    className="chat-btn"
+                    onClick={() => void confirmPendingEndpoint()}
+                  >
+                    {t('ask.confirmHost', { host: pendingHost })}
+                  </button>
+                </div>
+              ) : null}
+              {endpointError ? (
+                <p className="chat-status chat-status--error" role="alert">
+                  {endpointError}
+                </p>
+              ) : null}
+              <div className="chat-keyrow chat-keyrow--end">
+                <button
+                  type="button"
+                  className="chat-linkbtn"
+                  onClick={useDefaultEndpoint}
+                >
+                  {t('settings.useDefault')}
+                </button>
+              </div>
+              {provider.id === 'custom' ? (
+                <p className="chat-note">
+                  {t('settings.baseUrlCustomNote')}
+                </p>
+              ) : provider.id === 'ollama' ? (
+                <p className="chat-note">
+                  {t('settings.baseUrlOllamaNote')}
+                </p>
+              ) : (
+                <p className="chat-note">
+                  {t('settings.baseUrlOtherNote')}
+                </p>
+              )}
             </div>
-          ) : null}
-          {endpointError ? (
-            <p className="chat-status chat-status--error" role="alert">
-              {endpointError}
-            </p>
-          ) : null}
-          <div className="chat-keyrow chat-keyrow--end">
+          </details>
+
+          {/* Test ----------------------------------------------------------- */}
+          <div className="chat-field">
             <button
               type="button"
-              className="chat-linkbtn"
-              onClick={useDefaultEndpoint}
+              className="chat-btn"
+              onClick={() => void runTest()}
+              disabled={testing}
             >
-              {t('settings.useDefault')}
+              {testing ? t('settings.testing') : t('settings.testConnection')}
             </button>
-          </div>
-          {provider.id === 'custom' ? (
+            {testResult ? (
+              <p
+                className={`chat-status ${testResult.ok ? 'chat-status--ok' : 'chat-status--error'}`}
+                role="status"
+              >
+                {testResult.ok ? <CheckIcon size={13} /> : null}
+                {t(testResult.messageKey, testResult.messageVars)}
+              </p>
+            ) : null}
             <p className="chat-note">
-              {t('settings.baseUrlCustomNote')}
+              {t('settings.testNote')}
             </p>
-          ) : provider.id === 'ollama' ? (
+          </div>
+
+          {proxyEnabled() ? (
             <p className="chat-note">
-              {t('settings.baseUrlOllamaNote')}
+              {t('settings.proxyOn')}
             </p>
           ) : (
             <p className="chat-note">
-              {t('settings.baseUrlOtherNote')}
+              {t('settings.proxyOff')}
             </p>
           )}
-        </div>
-      </details>
-
-      {/* Test ----------------------------------------------------------- */}
-      <div className="chat-field">
-        <button
-          type="button"
-          className="chat-btn"
-          onClick={() => void runTest()}
-          disabled={testing}
-        >
-          {testing ? t('settings.testing') : t('settings.testConnection')}
-        </button>
-        {testResult ? (
-          <p
-            className={`chat-status ${testResult.ok ? 'chat-status--ok' : 'chat-status--error'}`}
-            role="status"
-          >
-            {testResult.ok ? <CheckIcon size={13} /> : null}
-            {t(testResult.messageKey, testResult.messageVars)}
-          </p>
-        ) : null}
-        <p className="chat-note">
-          {t('settings.testNote')}
-        </p>
-      </div>
-
-      {proxyEnabled() ? (
-        <p className="chat-note">
-          {t('settings.proxyOn')}
-        </p>
-      ) : (
-        <p className="chat-note">
-          {t('settings.proxyOff')}
-        </p>
-      )}
+        </>
+      ) : null}
 
       <footer className="chat-settings__foot">
         <p className="chat-note">{t('settings.changesSave')}</p>

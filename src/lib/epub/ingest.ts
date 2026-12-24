@@ -1,5 +1,5 @@
 /**
- * EPUB and PDF ingest — entirely in the browser.
+ * EPUB, PDF and Markdown ingest — entirely in the browser.
  *
  * One parser for the whole app: epub.js opens the archive, reads
  * `META-INF/container.xml` and the OPF, and exposes metadata, spine,
@@ -7,6 +7,11 @@
  * disagree about a book's title or chapter count. EPUB 3 (`nav.xhtml`,
  * `properties="nav"`), EPUB 2 (`toc.ncx`) and this repo's own output
  * (`OEBPS/nav.xhtml` + `OEBPS/toc.ncx`) all go through the same code path.
+ *
+ * Markdown is converted to a small EPUB 3 archive before parsing and is then
+ * treated exactly like a native EPUB: same zip guard, same `parseEpub`, same
+ * `BookRecord.kind: 'epub'`. The only trace is the optional
+ * `sourceFormat: 'md'` field, which the shelf uses for a badge.
  *
  * The database row is written once, after every parser step has succeeded, so
  * a malformed file can never leave a partial `books` row.
@@ -24,12 +29,20 @@ import type { Book, NavItem } from 'epubjs';
 import type { MessageKey } from '../../i18n';
 import type { BookRecord } from '../contracts';
 import { isSvg, sniffImageType } from '../cover/sniff';
-import { all, allByIndex, del, put } from '../db';
+import { all, allByIndex, del, delMany, put } from '../db';
+import {
+  isMarkdownConvertError,
+  type MarkdownConvertError,
+} from '../markdown/core/errors';
+import type { MarkdownConvertResult } from '../markdown/core/convert';
+import { MAX_MARKDOWN_BYTES } from '../markdown/core/limits';
+import { withBookLock } from '../storage/book-lock';
 import { describeError } from '../storage/errors';
 import { newId } from '../storage/id';
-import { saveBookStats, touchBook } from '../storage/library';
+import { getBook, saveBookStats, statsKey, touchBook } from '../storage/library';
 import { withTimeout } from '../storage/timeout';
 import { loadEpubEngine } from './engine';
+import { locationsKey } from './location';
 import {
   ZipGuardError,
   digestBuffer,
@@ -40,11 +53,17 @@ import {
   type ZipGuardResult,
 } from './zip-guard.worker';
 
-/** The `accept` attribute shared by the file picker and the drop zone. */
-export const ACCEPTED_FILE_TYPES = '.epub,.pdf';
+/**
+ * The `accept` attribute shared by the file picker and the drop zone.
+ *
+ * Markdown is accepted directly by `ingestFile`; the module converts it to an
+ * EPUB before the ordinary EPUB parser runs, so there is no second reader or
+ * shelf import path.
+ */
+export const ACCEPTED_FILE_TYPES = '.epub,.pdf,.md,.markdown,text/markdown';
 
 /**
- * 64 MiB for both formats.
+ * 64 MiB for native EPUB/PDF files and for a generated Markdown EPUB.
  *
  * The import reads the File into one ArrayBuffer, the worker scans or hashes
  * that same buffer, and epub.js receives the same buffer back. The stored
@@ -52,6 +71,9 @@ export const ACCEPTED_FILE_TYPES = '.epub,.pdf';
  * therefore costs one 64 MiB ArrayBuffer in this tab while it is being parsed,
  * plus the browser's file handle; the blob is not duplicated. Above this,
  * one browser tab is a bad place to find out.
+ *
+ * Markdown source has a much smaller budget (`MAX_MARKDOWN_BYTES`, 8 MiB):
+ * the generated archive is what reaches the 64 MiB cap.
  */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 /** A cover is a thumbnail, not an asset: refuse to bloat the library with it. */
@@ -113,6 +135,8 @@ export interface ImportResult {
   book: BookRecord;
   /** True when the same bytes were already in the library. */
   duplicate: boolean;
+  /** How a same-title import was resolved; absent for a normal add. */
+  resolution?: 'replace' | 'rename';
   chapterCount?: number;
   spineLength?: number;
   chapters?: ChapterRef[];
@@ -121,12 +145,41 @@ export interface ImportResult {
   warnings: MessageKey[];
 }
 
+/** What the reader can do with a file whose title/author is already on the shelf. */
+export type ConflictDecision = 'replace' | 'rename' | 'cancel';
+
+/**
+ * The choice presented before a different file replaces an existing book.
+ *
+ * It carries the parsed metadata of the incoming file as well as the shelf row
+ * it collides with, so a dialog can show both sides without a second parse.
+ */
+export interface ImportConflict {
+  /** The shelf book with the same normalized title and author. */
+  book: BookRecord;
+  /** Display name of the file being imported. */
+  fileName: string;
+  /** Title parsed from the incoming file. */
+  title: string;
+  /** Author parsed from the incoming file; '' when the file carries none. */
+  author: string;
+}
+
 export interface IngestOptions {
   onPhase?: (phase: IngestPhase) => void;
   /** 0–1 while the File is copied into its one ArrayBuffer. */
   onProgress?: (fraction: number) => void;
   /** Cancels the copy, the worker scan and the hash. */
   signal?: AbortSignal;
+  /**
+   * Asked when a different file has the same normalized title and author as a
+   * book already on the shelf. Awaiting the reader's choice holds this import;
+   * the callback resolves with `'replace'`, `'rename'` or `'cancel'`.
+   *
+   * Without a callback the import renames: an automated or scripted import must
+   * never overwrite a reading history the reader cannot get back.
+   */
+  onConflict?: (conflict: ImportConflict) => Promise<ConflictDecision>;
 }
 
 /**
@@ -146,13 +199,35 @@ export class IngestError extends Error {
   }
 }
 
+/**
+ * The reader dismissed the same-title decision.
+ *
+ * This is an `IngestError` only so callers have one failure type to narrow:
+ * the shelf recognises it and deliberately does not turn it into a failure
+ * toast, because nothing failed — the import was declined.
+ */
+export class IngestCancelledError extends IngestError {
+  constructor(fileName?: string) {
+    super('shelf.importCancelled', fileName ? { name: fileName } : undefined);
+    this.name = 'IngestCancelledError';
+  }
+}
+
+export function isIngestCancelled(error: unknown): error is IngestCancelledError {
+  return error instanceof IngestCancelledError;
+}
+
 export function isSupportedFile(file: File): boolean {
   const name = file.name.toLowerCase();
+  const type = (file.type || '').split(';')[0].trim().toLowerCase();
   return (
     name.endsWith('.epub') ||
     name.endsWith('.pdf') ||
-    file.type === 'application/epub+zip' ||
-    file.type === 'application/pdf'
+    name.endsWith('.md') ||
+    name.endsWith('.markdown') ||
+    type === 'application/epub+zip' ||
+    type === 'application/pdf' ||
+    type === 'text/markdown'
   );
 }
 
@@ -185,6 +260,15 @@ export async function ingestFile(file: File, options: IngestOptions = {}): Promi
     buffer = guarded.buffer;
     digest = guarded.digest;
     assertEpubPackageLimits(guarded.package);
+  } else if (kind === 'md') {
+    if (buffer.byteLength > MAX_MARKDOWN_BYTES) {
+      throw new IngestError('errors.mdTooLarge');
+    }
+    // The identity is the original Markdown, not the generated archive: a
+    // re-import of the same source must dedupe even if EPUB packaging changes.
+    const hashed = await hashBuffer(buffer, options.signal);
+    buffer = hashed.buffer;
+    digest = markdownDigest(hashed.digest);
   } else {
     const hashed = await hashBuffer(buffer, options.signal);
     buffer = hashed.buffer;
@@ -202,10 +286,62 @@ export async function ingestFile(file: File, options: IngestOptions = {}): Promi
   }
 
   let parsed: ParsedBook;
+  let storedBlob: Blob = file;
 
   if (kind === 'pdf') {
     assertPdf(buffer);
     parsed = parsePdf(file);
+  } else if (kind === 'md') {
+    options.onPhase?.('parsing');
+    const markdown = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+
+    let converted: MarkdownConvertResult | undefined;
+    try {
+      // Lazy: a normal EPUB/PDF import never downloads markdown-it or jszip.
+      const { convertMarkdownToEpub } = await import('../markdown/core/convert');
+      converted = await convertMarkdownToEpub(markdown, {
+        sourceName: file.name,
+        signal: options.signal,
+        byteLength: buffer.byteLength,
+        // Keep the original bytes for `source.md`; the decoded string may have
+        // lost a BOM or normalised invalid sequences during TextDecoder.
+        sourceBytes: new Uint8Array(buffer),
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throwIfAborted(options.signal);
+      if (isMarkdownConvertError(error)) throw markdownIngestError(error);
+      console.warn('[markdown] conversion failed', error);
+      throw new IngestError('errors.mdConvertFailed');
+    }
+    if (!converted) throw new IngestError('errors.mdConvertFailed');
+
+    if (converted.blob.size > MAX_FILE_BYTES) {
+      throw new IngestError('errors.mdEpubTooLarge');
+    }
+    storedBlob = converted.blob;
+
+    // The generated archive goes through the same zip guard and the same
+    // epub.js parser as a downloaded EPUB. It is never trusted merely because
+    // this module wrote it: a small source can still expand into a huge
+    // chapter, and only the guard proves the actual inflated size.
+    let epubBuffer = await storedBlob.arrayBuffer();
+    throwIfAborted(options.signal);
+    try {
+      const guarded = await guardZip(epubBuffer, options);
+      epubBuffer = guarded.buffer;
+      assertEpubPackageLimits(guarded.package);
+    } catch (error) {
+      if (error instanceof ZipGuardError) asIngestZipFailure(error);
+      throw error;
+    }
+    const epubFile = new File([storedBlob], epubFileName(file.name), {
+      type: 'application/epub+zip',
+      lastModified: file.lastModified,
+    });
+    parsed = await parseEpub(epubBuffer, epubFile);
+    if (converted.warnings.includes('no-title')) {
+      parsed.warnings.unshift('shelf.mdNoTitle');
+    }
   } else {
     options.onPhase?.('parsing');
     parsed = await parseEpub(buffer, file);
@@ -213,6 +349,55 @@ export async function ingestFile(file: File, options: IngestOptions = {}): Promi
 
   options.onPhase?.('saving');
   const now = Date.now();
+  const bookKind: 'epub' | 'pdf' = kind === 'pdf' ? 'pdf' : 'epub';
+
+  // Same-title detection runs after parsing, so it compares the metadata the
+  // shelf will show. The byte-identical checks above and inside the lock come
+  // first: re-importing the exact same file is a touch, never a replace.
+  const identity = normalizeBookIdentity(parsed.title, parsed.author);
+  let decision: ConflictDecision | undefined;
+  let conflictId: string | undefined;
+
+  const sameTitle = identity
+    ? await withTimeout(
+        findTitleConflict(identity),
+        DB_LOOKUP_TIMEOUT_MS,
+        'errors.deleteTimeout',
+      )
+    : undefined;
+  if (sameTitle) {
+    const conflict: ImportConflict = {
+      book: sameTitle,
+      fileName: file.name,
+      title: parsed.title,
+      author: parsed.author,
+    };
+    // No callback means automation: keep the existing book and import a copy.
+    decision = options.onConflict ? await options.onConflict(conflict) : 'rename';
+    if (decision === 'cancel') throw new IngestCancelledError(file.name);
+    conflictId = sameTitle.id;
+  }
+
+  const replacement: Omit<BookRecord, 'id' | 'addedAt'> = {
+    kind: bookKind,
+    title: parsed.title,
+    author: parsed.author,
+    coverBlob: parsed.coverBlob,
+    fileBlob: storedBlob,
+    // A Markdown import stores the generated EPUB, so `size` must describe
+    // that blob and not the original `.md` file.
+    size: storedBlob.size,
+    lastOpenedAt: now,
+    hash: digest.hash,
+    ...(kind === 'md' ? { sourceFormat: 'md' as const } : {}),
+  };
+
+  const newRecord = (id: string, title: string): BookRecord => ({
+    ...replacement,
+    id,
+    title,
+    addedAt: now,
+  });
 
   // The pre-parse check above is only an optimisation. Two tabs can both miss
   // it, parse the same bytes and then both insert; `books.hash` is a
@@ -227,23 +412,38 @@ export async function ingestFile(file: File, options: IngestOptions = {}): Promi
     );
     if (existing) {
       const updated = await touchBook(existing.id);
-      return { book: updated ?? existing, duplicate: true as const };
+      return {
+        book: updated ?? existing,
+        duplicate: true as const,
+        resolution: undefined,
+      };
     }
 
-    const record: BookRecord = {
-      id: newId(kind),
-      kind,
-      title: parsed.title,
-      author: parsed.author,
-      coverBlob: parsed.coverBlob,
-      fileBlob: file,
-      size: file.size,
-      addedAt: now,
-      lastOpenedAt: now,
-      hash: digest.hash,
-    };
+    if (decision === 'replace' && conflictId) {
+      const replaced = await replaceBookInPlace(conflictId, identity, replacement);
+      if (replaced) {
+        return {
+          book: replaced,
+          duplicate: false as const,
+          resolution: 'replace' as const,
+        };
+      }
+      // The conflicting book was deleted while the dialog was open. Falling
+      // through adds the file as a normal import rather than resurrecting it.
+    }
+
+    const title =
+      decision === 'rename' && conflictId
+        ? await nextAvailableTitle(parsed.title, parsed.author)
+        : parsed.title;
+    const record = newRecord(newId(bookKind), title);
     await saveRecord(record);
-    return { book: record, duplicate: false as const };
+    return {
+      book: record,
+      duplicate: false as const,
+      resolution:
+        decision === 'rename' && conflictId ? ('rename' as const) : undefined,
+    };
   });
 
   if (saved.duplicate) {
@@ -266,6 +466,7 @@ export async function ingestFile(file: File, options: IngestOptions = {}): Promi
   return {
     book: saved.book,
     duplicate: false,
+    ...(saved.resolution ? { resolution: saved.resolution } : {}),
     chapterCount: parsed.chapterCount,
     spineLength: parsed.spineLength,
     chapters: parsed.chapters,
@@ -291,6 +492,16 @@ function validateFile(file: File): void {
   if (!isSupportedFile(file)) {
     throw new IngestError('errors.ingestUnsupported');
   }
+
+  const kind = detectKind(file);
+  if (kind === 'md') {
+    // Markdown has a smaller source budget than a native EPUB/PDF; the
+    // generated archive is what has to fit the 64 MiB ingest cap.
+    if (file.size === 0) throw new IngestError('errors.mdEmpty');
+    if (file.size > MAX_MARKDOWN_BYTES) throw new IngestError('errors.mdTooLarge');
+    return;
+  }
+
   if (file.size === 0) {
     throw new IngestError('errors.ingestEmptyFile');
   }
@@ -299,9 +510,47 @@ function validateFile(file: File): void {
   }
 }
 
-function detectKind(file: File): 'epub' | 'pdf' {
-  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return 'pdf';
+/**
+ * Internal format routing. A Markdown file is reported as `'md'` only here;
+ * the saved `BookRecord.kind` is always `'epub'` or `'pdf'`.
+ */
+function detectKind(file: File): 'epub' | 'pdf' | 'md' {
+  const name = file.name.toLowerCase();
+  const type = (file.type || '').split(';')[0].trim().toLowerCase();
+
+  // Markdown extension wins so the shelf's `isMarkdownFile` routing and the
+  // ingest detector cannot disagree about a mislabelled MIME type. PDF keeps
+  // the old extension-or-MIME precedence for native files.
+  if (name.endsWith('.md') || name.endsWith('.markdown')) return 'md';
+  if (name.endsWith('.pdf') || type === 'application/pdf') return 'pdf';
+  if (name.endsWith('.epub') || type === 'application/epub+zip') return 'epub';
+  if (type === 'text/markdown') return 'md';
   return 'epub';
+}
+
+/** Map a converter code to the typed key the shelf translates. */
+function markdownIngestError(error: MarkdownConvertError): IngestError {
+  switch (error.code) {
+    case 'empty':
+      return new IngestError('errors.mdEmpty');
+    case 'too-large':
+      return new IngestError('errors.mdTooLarge');
+    case 'too-many-chapters':
+      return new IngestError('errors.mdTooManyChapters');
+    case 'too-many-headings':
+      return new IngestError('errors.mdTooManyHeadings');
+    case 'epub-too-large':
+      return new IngestError('errors.mdEpubTooLarge');
+    default:
+      return new IngestError('errors.mdConvertFailed');
+  }
+}
+
+/** The generated archive's File name only affects a metadata-failure fallback. */
+function epubFileName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? '';
+  const withoutExtension = base.replace(/\.(md|markdown)$/i, '');
+  return `${withoutExtension || 'markdown'}.epub`;
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -650,26 +899,93 @@ async function guardZip(
   });
 }
 
-/** The fallback component of a stored hash, or null for an unknown shape. */
+/** Markdown hashes are namespaced so they never collide with native books. */
+const MARKDOWN_HASH_PREFIX = 'md:';
+
+function splitHashPrefix(hash: string): { prefix: string; rest: string } {
+  return hash.startsWith(MARKDOWN_HASH_PREFIX)
+    ? { prefix: MARKDOWN_HASH_PREFIX, rest: hash.slice(MARKDOWN_HASH_PREFIX.length) }
+    : { prefix: '', rest: hash };
+}
+
+/**
+ * The fallback component of a stored hash, or null for an unknown shape.
+ *
+ * `md:` is kept in the returned identity: a Markdown row and a native row must
+ * never match merely because both use the same non-cryptographic fallback.
+ */
 function fallbackOf(hash: unknown): string | null {
   if (typeof hash !== 'string') return null;
-  if (hash.startsWith('f:')) return hash.slice(2);
+  const { prefix, rest } = splitHashPrefix(hash);
+  if (rest.startsWith('f:')) return `${prefix}${rest.slice(2)}`;
   const marker = '|f:';
-  const at = hash.indexOf(marker);
-  return at === -1 ? null : hash.slice(at + marker.length);
+  const at = rest.indexOf(marker);
+  return at === -1 ? null : `${prefix}${rest.slice(at + marker.length)}`;
 }
 
 /** The SHA-256 component, including bare hashes written before prefixes. */
 function shaOf(hash: unknown): string | null {
   if (typeof hash !== 'string') return null;
-  if (hash.startsWith('s:')) {
-    const end = hash.indexOf('|f:');
-    return end === -1 ? hash.slice(2) : hash.slice(2, end);
+  const { prefix, rest } = splitHashPrefix(hash);
+  if (rest.startsWith('s:')) {
+    const end = rest.indexOf('|f:');
+    const sha = end === -1 ? rest.slice(2) : rest.slice(2, end);
+    return `${prefix}${sha}`;
   }
-  return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
+  // A bare 64-hex hash predates prefixes and is always a native file.
+  return prefix === '' && /^[0-9a-f]{64}$/.test(rest) ? rest : null;
 }
 
-async function findByDigest(identity: FileDigest): Promise<BookRecord | undefined> {
+/**
+ * Namespace the original Markdown's digest.
+ *
+ * The hash is computed over the `.md` source, not the generated EPUB, so a
+ * packaging change cannot make an old row miss. Every component carries the
+ * prefix, and `findByDigest` keeps that prefix on both sides of the comparison
+ * so a Markdown row can never match a native file.
+ */
+function markdownDigest(digest: FileDigest): FileDigest {
+  return {
+    hash: `${MARKDOWN_HASH_PREFIX}${digest.hash}`,
+    fallback: `${MARKDOWN_HASH_PREFIX}${digest.fallback}`,
+    sha: digest.sha ? `${MARKDOWN_HASH_PREFIX}${digest.sha}` : null,
+  };
+}
+
+/**
+ * Hash a Markdown source with the same `md:` namespacing import uses.
+ *
+ * An in-place rebuild must dedupe exactly like a re-import, so this is the one
+ * entry point for that identity. The input is copied before it reaches the
+ * hash worker: the caller keeps its bytes and can hand the same array to the
+ * converter as `sourceBytes`, which is what makes the stored `source.md` and
+ * the stored hash describe one byte sequence.
+ */
+export async function markdownSourceDigest(
+  source: Uint8Array | ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<FileDigest> {
+  throwIfAborted(signal);
+  const buffer = source instanceof Uint8Array ? copyBytes(source) : source.slice(0);
+  const hashed = await hashBuffer(buffer, signal);
+  return markdownDigest(hashed.digest);
+}
+
+/** Copy a byte view into its own buffer; the hash worker takes ownership. */
+function copyBytes(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+/**
+ * Find the book whose stored hash matches `identity`, normalising across the
+ * two security-context hash shapes. Imports use this before parsing and again
+ * under the digest lock; the in-place rebuild uses it to refuse collisions.
+ */
+export async function findByDigest(
+  identity: FileDigest,
+): Promise<BookRecord | undefined> {
   // Fast path: the same context stores the same string, so the index answers.
   const exact = await allByIndex('books', 'hash', identity.hash);
   if (exact.length > 0) return mostRecentlyOpened(exact);
@@ -690,6 +1006,115 @@ function mostRecentlyOpened(rows: BookRecord[]): BookRecord | undefined {
   // The index is not unique by construction; tolerate a historical duplicate
   // by keeping the most recently opened row.
   return rows.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0];
+}
+
+/* ------------------------------------------------------------------ */
+/* Title identity and same-title conflicts                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * How much of a normalized identity is compared.
+ *
+ * 240 characters is well past any real title + author, and the cap keeps a
+ * pathological title from multiplying the scan cost for every shelf row.
+ * Anything beyond it is cut identically on both sides.
+ */
+export const MAX_IDENTITY_CHARS = 240;
+
+/** Letters that NFKD does not decompose into an ASCII base. */
+const LETTER_FOLDS: Record<string, string> = {
+  æ: 'ae',
+  œ: 'oe',
+  ß: 'ss',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  ł: 'l',
+  þ: 'th',
+  ı: 'i',
+};
+
+function foldLetters(value: string): string {
+  let folded = '';
+  for (const char of value) folded += LETTER_FOLDS[char] ?? char;
+  return folded;
+}
+
+function normalizeIdentityPart(value: string): string {
+  return foldLetters(
+    value
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/\p{M}+/gu, ''),
+  )
+    // Apostrophes join the word ("don't" → "dont"); every other punctuation
+    // mark or symbol is a word break, so "foo—bar" and "foo bar" match.
+    .replace(/['’‘`´]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * The shelf's duplicate-title key: title + author, case/diacritic/punctuation
+ * insensitive, whitespace collapsed and capped.
+ *
+ * The author follows a `|` so a title-only key and a title+author key can never
+ * be equal. An empty author leaves the title alone.
+ */
+export function normalizeBookIdentity(title: string, author: string): string {
+  const name = normalizeIdentityPart(title ?? '');
+  const by = normalizeIdentityPart(author ?? '');
+  const identity = by ? `${name}|${by}` : name;
+  return identity.slice(0, MAX_IDENTITY_CHARS);
+}
+
+/**
+ * Find the shelf row with the same normalized title and author.
+ *
+ * One `getAll` and an in-memory filter: the shelf is tens of books, and an
+ * index on a computed string would need a database migration. Historical
+ * duplicates are tolerated by preferring the most recently opened row, the
+ * same rule digest dedupe uses.
+ */
+export async function findTitleConflict(identity: string): Promise<BookRecord | undefined> {
+  if (!identity) return undefined;
+  const books = await all('books');
+  const matches = books.filter(
+    (book) => normalizeBookIdentity(book.title, book.author) === identity,
+  );
+  return mostRecentlyOpened(matches);
+}
+
+/**
+ * `Title (2)`, `Title (3)`… — the first suffix whose normalized title+author
+ * is not already on the shelf.
+ *
+ * The suffix is chosen against normalized identities, not raw strings, so a
+ * copy cannot collide with an existing "Title (2)" merely because of case or
+ * punctuation. The set is finite and each suffix has a different identity, so
+ * the loop terminates.
+ */
+async function nextAvailableTitle(title: string, author: string): Promise<string> {
+  const books = await withTimeout(
+    all('books'),
+    DB_LOOKUP_TIMEOUT_MS,
+    'errors.deleteTimeout',
+  );
+  const taken = new Set(
+    books.map((book) => normalizeBookIdentity(book.title, book.author)),
+  );
+
+  // Keep the suffix inside the identity cap. A title at the cap would
+  // otherwise be cut before its suffix, making every candidate identical and
+  // the search non-terminating.
+  const base = title.slice(0, MAX_IDENTITY_CHARS - 8);
+  let suffix = 2;
+  let candidate = `${base} (${suffix})`;
+  while (taken.has(normalizeBookIdentity(candidate, author))) {
+    suffix += 1;
+    candidate = `${base} (${suffix})`;
+  }
+  return candidate;
 }
 
 async function saveRecord(record: BookRecord): Promise<void> {
@@ -726,11 +1151,93 @@ function isQuotaError(error: unknown): boolean {
   return error instanceof Error && /quota/i.test(error.name);
 }
 
+/**
+ * Replace the file and metadata of an existing shelf row in place.
+ *
+ * What survives is the reader's identity and history: `id`, `addedAt`, notes,
+ * bookmarks, chat threads/messages and agent tasks are never touched here.
+ * What is reset is everything derived from the old bytes: the progress row,
+ * generated locations, the word-count estimate and every retrieval chunk.
+ *
+ * Unlike `saveRecord`, a failed write does not delete the row: removing an
+ * existing book because a replacement timed out would be data loss.
+ */
+async function replaceBookInPlace(
+  bookId: string,
+  identity: string,
+  replacement: Omit<BookRecord, 'id' | 'addedAt'>,
+): Promise<BookRecord | undefined> {
+  return withBookLock(bookId, async () => {
+    const existing = await getBook(bookId);
+    if (!existing) return undefined;
+
+    // The prompt happened before this lock. If another tab changed the row's
+    // identity in the meantime, it is no longer the book the reader chose to
+    // replace; add the file as a new book instead.
+    if (normalizeBookIdentity(existing.title, existing.author) !== identity) {
+      return undefined;
+    }
+
+    const record: BookRecord = {
+      ...replacement,
+      id: existing.id,
+      addedAt: existing.addedAt,
+    };
+
+    try {
+      await withTimeout(
+        put('books', record),
+        SAVE_TIMEOUT_MS,
+        'errors.ingestSaveTimeout',
+      );
+
+      // The row now points at new bytes; old positions and chunk text are
+      // invalid. Deleting the locations cache makes the reader regenerate it.
+      await withTimeout(
+        del('progress', bookId),
+        DB_LOOKUP_TIMEOUT_MS,
+        'errors.deleteTimeout',
+      );
+      await withTimeout(
+        del('settings', statsKey(bookId)),
+        DB_LOOKUP_TIMEOUT_MS,
+        'errors.deleteTimeout',
+      );
+      await withTimeout(
+        del('settings', locationsKey(bookId)),
+        DB_LOOKUP_TIMEOUT_MS,
+        'errors.deleteTimeout',
+      );
+
+      const chunks = await withTimeout(
+        allByIndex('chunks', 'bookId', bookId),
+        DB_LOOKUP_TIMEOUT_MS,
+        'errors.deleteTimeout',
+      );
+      await delMany(
+        'chunks',
+        chunks.map((chunk): [string, number] => [chunk.bookId, chunk.index]),
+      );
+    } catch (error) {
+      if (isQuotaError(error)) {
+        throw new IngestError('errors.ingestQuota', { title: record.title });
+      }
+      throw new IngestError('errors.ingestSaveFailed', {
+        title: record.title,
+        detail: describeError(error),
+      });
+    }
+
+    return record;
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* EPUB                                                                */
 /* ------------------------------------------------------------------ */
 
-interface ParsedBook {
+/** The metadata and counts one parsed EPUB contributes to a `books` row. */
+export interface ParsedBook {
   title: string;
   author: string;
   coverBlob?: Blob;
@@ -742,7 +1249,13 @@ interface ParsedBook {
   warnings: MessageKey[];
 }
 
-async function parseEpub(buffer: ArrayBuffer, file: File): Promise<ParsedBook> {
+/**
+ * Parse one EPUB and return the metadata the shelf stores.
+ *
+ * Exported for the in-place Markdown rebuild: a regenerated archive must prove
+ * it opens through this ordinary parser before a single row is written.
+ */
+export async function parseEpub(buffer: ArrayBuffer, file: File): Promise<ParsedBook> {
   let ePub: typeof import('epubjs').default;
   try {
     // The shared loader owns retry/stability; ingest reads the wider epub.js

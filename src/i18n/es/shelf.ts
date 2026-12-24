@@ -10,13 +10,48 @@ export const shelf = {
   'shelf.emptyTitle': 'Aquí todavía no hay nada.',
 
   'shelf.emptyBody':
-    'Arrastra un EPUB o un PDF a cualquier parte de esta página, o elige un archivo. Los libros se quedan en este navegador: no se sube nada.',
+    'Arrastra un EPUB, un PDF o un archivo Markdown a cualquier parte de esta página, o elige un archivo. Los libros se quedan en este navegador: no se sube nada.',
 
   'shelf.chooseFiles': 'Elegir archivos',
+
+  'shelf.mdHint':
+    'El Markdown se convierte en un EPUB, con sus encabezados como índice.',
+
+  'shelf.mdNoTitle':
+    'No se encontró ningún encabezado H1, así que el nombre del archivo pasó a ser el título.',
 
   'shelf.allBooks': 'Todos los libros',
 
   'shelf.titleCount': '{count} {titles}',
+
+  'shelf.compare': 'Comparar',
+
+  'shelf.comparePickerLabel': 'Libros para comparar',
+
+  'shelf.compareCount': '{count} de {max} seleccionados',
+
+  'shelf.compareHint': 'Elige dos o tres libros para comparar.',
+
+  'shelf.compareNeedMore': 'Elige al menos un libro más.',
+
+  'shelf.compareLimit': 'El máximo es tres libros.',
+
+  'shelf.compareOrderHint': 'El primer libro que elijas se abre como libro principal.',
+
+  'shelf.compareStart': 'Comparar {count} libros',
+
+  'shelf.compareSelect': 'Elegir {title} para comparar',
+
+  'shelf.compareDeselect':
+    'Quitar {title} de la comparación (selección {index} de {max})',
+
+  'shelf.compareAdd': 'Añadir a comparar',
+
+  'shelf.compareAddTitle': 'Iniciar una comparación con {title}',
+
+  'shelf.compareRemove': 'Quitar {title} de la comparación',
+
+  'shelf.compareNeedsTwo': 'Necesitas al menos dos libros para comparar.',
 
   'shelf.bookCount': '{count} {books}',
 
@@ -36,13 +71,13 @@ export const shelf = {
 
   'shelf.phaseReading': 'leyendo el archivo',
 
-  'shelf.phaseParsing': 'analizando el EPUB',
+  'shelf.phaseParsing': 'preparando el libro',
 
   'shelf.phaseSaving': 'guardando en este navegador',
 
   'shelf.dropToAdd': 'Suelta para añadir a tu biblioteca',
 
-  'shelf.acceptedFormats': '.epub · .pdf',
+  'shelf.acceptedFormats': '.epub · .pdf · .md',
 
   'shelf.removeBook': 'Quitar libro',
 
@@ -63,15 +98,88 @@ export const shelf = {
 
   'shelf.duplicate': '«{title}» ya estaba en tu biblioteca; se movió al principio.',
 
+  'shelf.conflictKicker': 'Título duplicado',
+
+  'shelf.conflictTitle': 'Este libro ya está en tu biblioteca',
+
+  'shelf.conflictBody':
+    'Estás importando «{file}», que tiene el mismo título y autor que un libro que ya tienes.',
+
+  'shelf.conflictExisting': 'Ya está en tu biblioteca',
+
+  'shelf.conflictIncoming': 'Estás importando',
+
+  'shelf.conflictReplace': 'Reemplazar el libro existente',
+
+  'shelf.conflictReplaceHint':
+    'Usa el archivo nuevo. Se eliminan el progreso de lectura y la posición guardada. Las notas, los marcadores y el chat se conservan, pero sus resaltados pueden ya no coincidir con el texto nuevo.',
+
+  'shelf.conflictRename': 'Importar como copia',
+
+  'shelf.conflictRenameHint':
+    'Deja el libro existente tal como está y añade el archivo nuevo con un título numerado.',
+
+  'shelf.replaced':
+    'Se reemplazó «{title}». El progreso se reinició; las notas y los marcadores se conservaron.',
+
+  'shelf.renamed': 'Se importó como «{title}». El libro existente quedó intacto.',
+
+  'shelf.importCancelled': 'Importación cancelada. No se añadió «{name}».',
+
   'shelf.removed': 'Se quitó «{title}».',
 
   'shelf.removedWithItems': 'Se quitó «{title}» y {count} {items} guardados.',
 
-  'shelf.importSkipped': '{count} {files}: solo se pueden importar .epub y .pdf.',
+  'shelf.importSkipped': '{count} {files}: solo se pueden importar .epub, .pdf y .md.',
 
   'shelf.importAlreadyRunning': 'Ya hay una importación en curso. Espera a que termine.',
 
   'shelf.importMoreFailed': 'No se pudieron importar {count} archivos más.',
+
+  'shelf.shareKicker': 'Compartido con fenixReader',
+
+  'shelf.openKicker': 'Abierto con fenixReader',
+
+  'shelf.sharePromptTitle': '¿Importar el archivo compartido?',
+
+  'shelf.sharePromptTitleMany': '¿Importar los {count} archivos compartidos?',
+
+  'shelf.sharePromptBody':
+    'Se queda en este navegador: no se sube nada. La importación usa las mismas comprobaciones que el selector de archivos.',
+
+  'shelf.sharePromptImport': 'Importar archivo',
+
+  'shelf.sharePromptImportMany': 'Importar {count} archivos',
+
+  'shelf.sharePromptDismiss': 'Ahora no',
+
+  'shelf.shareDismissed': 'No se importó nada.',
+
+  'shelf.shareReading': 'Leyendo el archivo compartido…',
+
+  'shelf.shareExpired':
+    'Ese archivo compartido ya no está disponible. Compártelo otra vez o elígelo entre tus archivos.',
+
+  'shelf.shareMissingSome': 'Algunos archivos compartidos ya no estaban disponibles.',
+
+  'shelf.shareUnreadable': 'No se pudo leer el archivo compartido. Intenta compartirlo otra vez.',
+
+  'shelf.shareUnsupported':
+    'Ese tipo de archivo no se puede importar. Solo se aceptan EPUB, PDF y Markdown.',
+
+  'shelf.shareTooLarge': 'Ese archivo supera los 64 MB y no se importó.',
+
+  'shelf.shareEmpty': 'No llegó ningún archivo con ese uso compartido. Inténtalo otra vez.',
+
+  'shelf.shareSomeSkipped':
+    'Se omitieron algunos archivos compartidos. Solo se pueden importar EPUB, PDF y Markdown de hasta 64 MB.',
+
+  'shelf.twaBillingKicker': 'Aplicación de Android',
+
+  'shelf.twaBillingTitle': 'El pago aún no está disponible en la aplicación de Android',
+
+  'shelf.twaBillingBody':
+    'Los planes y el pago siguen en la web por ahora. No se cobra ni se compra nada dentro de la aplicación.',
 
   'shelf.removeFailed': 'No se pudo quitar «{title}»: {reason}',
 
@@ -96,6 +204,26 @@ export const shelf = {
   'shelf.unknownAuthor': 'Autor desconocido',
 
   'shelf.pdfDocument': 'Documento PDF',
+
+  'shelf.markdownDocument': 'Documento Markdown',
+
+  'shelf.markdownBadge': 'MD',
+
+  'shelf.webBadge': 'Web',
+
+  'shelf.translatedBadge': 'Traducido',
+
+  'shelf.translationBadgeTitle': 'Traducción automática · copia privada · {language}',
+
+  'shelf.webDocument': 'Artículo web',
+
+  'shelf.details': 'Detalles',
+
+  'shelf.sourcePage': 'Página de origen',
+
+  'shelf.webFrom': 'De {domain}',
+
+  'shelf.webImagesSkipped': 'Algunas imágenes no se pudieron incluir.',
 
   'shelf.removeFromLibrary': 'Quitar de la biblioteca',
 

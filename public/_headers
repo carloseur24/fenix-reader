@@ -16,12 +16,22 @@
 #
 # `img-src` is local only (self/blob/data): saved covers are re-encoded WebP
 # blobs, and a remote candidate thumbnail is not allowed to load.
+#
+# The hosted gateway is `/api/ai` on this origin, already covered by `'self'`;
+# never add a gateway host to `connect-src`. The `https:` source exists only
+# for BYOK direct provider calls whose base URL the reader chooses. If Plan 9
+# adds Supabase, append its exact project origin, never a wider scheme, and
+# never add an origin to `script-src`.
+#
+# `payment=(self)` lets the TWA's Play Billing client use the Payment Request
+# API on this origin. It does not open a card form: the flag is off by default
+# and the web/manual channel never calls PaymentRequest.
 /*
   Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' blob: data:; font-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; frame-src 'self' blob: data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; script-src 'self' 'unsafe-inline'; manifest-src 'self'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=()
+  Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=(self)
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
 
@@ -29,3 +39,9 @@
 # precache manifest.
 /sw.js
   Cache-Control: no-cache
+
+# The hosted gateway is a function, not a static asset. Its own response is
+# no-store; this rule documents the path and keeps any static `/api/*` answer
+# from being cached by an intermediary.
+/api/*
+  Cache-Control: no-store

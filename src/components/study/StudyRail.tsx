@@ -9,13 +9,19 @@
  * A missing or unreadable book is a sentence and a way back to the shelf — it
  * never throws, because the reader beside this rail must stay usable.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useT } from '../../i18n';
 import { resume } from '../../lib/agent';
+import { EntitlementProvider } from '../../lib/auth/entitlement';
 import type { BookRecord } from '../../lib/contracts';
 import { get } from '../../lib/db';
 import { resolveBookId } from '../../lib/navigation';
-import { hydrateRail, setRailBookId } from '../chrome/rail-store';
+import {
+  getRailState,
+  hydrateRail,
+  setRailBookId,
+  subscribeRail,
+} from '../chrome/rail-store';
 import StudyShell from './StudyShell';
 import './study.css';
 
@@ -50,11 +56,26 @@ export default function StudyRail({ bookId: hint = '' }: Props) {
   const [state, setState] = useState<LoadState>(
     routeBookId ? { status: 'loading' } : { status: 'missing' },
   );
+  const rail = useSyncExternalStore(subscribeRail, getRailState, getRailState);
 
   useEffect(() => {
     hydrateRail();
     resumeOnce();
   }, []);
+
+  // A cross-feature focus (the selection panel's Note/Ask, a bookmark's
+  // "ask", a note's quiz hand-off) must reveal the rail on a phone. The sheet
+  // opener already exists in AppShell; click its public affordance instead of
+  // duplicating the focus/overflow logic here.
+  useEffect(() => {
+    if (!rail.focus) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(max-width: 1023px)').matches) return;
+
+    const sheet = document.getElementById('rail');
+    if (sheet?.classList.contains('is-open')) return;
+    document.querySelector<HTMLButtonElement>('[data-sheet-toggle]')?.click();
+  }, [rail.focus]);
 
   // Publish the scope even though this rail no longer renders a selector:
   // Reader/Library still call the pair of setters and later phases can read
@@ -94,7 +115,14 @@ export default function StudyRail({ bookId: hint = '' }: Props) {
   }, [routeBookId]);
 
   if (state.status === 'ready') {
-    return <StudyShell book={state.book} />;
+    // The entitlement read is scoped to the rail, not the whole app: the shell
+    // renders immediately and only Ask/account-aware copy waits for the
+    // snapshot. Reading, notes and bookmarks never consult it.
+    return (
+      <EntitlementProvider>
+        <StudyShell book={state.book} />
+      </EntitlementProvider>
+    );
   }
 
   const sentence =
@@ -110,7 +138,7 @@ export default function StudyRail({ bookId: hint = '' }: Props) {
     <div className="study-empty" data-rail-scope={routeBookId || 'none'}>
       <p className="study-empty__sentence">{sentence}</p>
       {state.status === 'loading' ? null : (
-        <a className="study-empty__link" href="/">
+        <a className="study-empty__link" href="/library">
           {t('nav.studyBackToShelf')}
         </a>
       )}

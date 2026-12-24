@@ -1,10 +1,12 @@
 ---
 import AppShell from '../../layouts/AppShell.astro';
-import Reader from '../../components/epub/Reader.tsx';
-import PdfReader from '../../components/pdf/PdfReader.tsx';
+import ReaderWorkspace from '../../components/reader/ReaderWorkspace.tsx';
+import MarkdownEditor from '../../components/markdown/MarkdownEditor.tsx';
 import AppearancePanel from '../../components/appearance/AppearancePanel.tsx';
 import StudyRail from '../../components/study/StudyRail.tsx';
 import PlayerBar from '../../components/player/PlayerBar.tsx';
+import SpeechCaption from '../../components/player/SpeechCaption.tsx';
+import SelectionPanel from '../../components/selection/SelectionPanel.tsx';
 
 /**
  * Static output: a dynamic route is prerendered, so this file builds ONE HTML
@@ -15,10 +17,9 @@ import PlayerBar from '../../components/player/PlayerBar.tsx';
  * The book id therefore comes from the address bar at runtime, never from
  * Astro.params — see src/lib/navigation.ts.
  *
- * Every island below is mounted here for the whole plan: later phases replace
- * the component file inside their own directory, never this page. Reader and
- * PdfReader both receive the id and must return null unless the stored book's
- * kind is theirs.
+ * ReaderWorkspace owns the book load, the format switch and the compare pane
+ * tree. The single-book path renders the same EPUB/PDF readers and state cards
+ * as before; `?compare=` only changes what surrounds them.
  */
 export function getStaticPaths() {
   return [{ params: { id: 'offline' } }];
@@ -29,12 +30,40 @@ const bookId = id === 'offline' ? '' : id;
 ---
 
 <AppShell titleKey="meta.readTitle" section="Reading" rail reader>
+  {/* Before any island hydrates, a compare link hides the study rail so the
+      pane grid can own the full width. ReaderWorkspace removes the attribute
+      again when the query turns out to be malformed. */}
+  <script is:inline>
+    (() => {
+      try {
+        const values = new URLSearchParams(window.location.search).getAll('compare');
+        if (values.length === 1 && values[0]) {
+          document.documentElement.dataset.compare = 'true';
+        }
+      } catch (error) {
+        /* A malformed search string keeps the ordinary reader. */
+      }
+    })();
+  </script>
+
   <div class="reader-stage">
-    <Reader client:only="react" bookId={bookId} />
-    <PdfReader client:only="react" bookId={bookId} />
+    <ReaderWorkspace client:only="react" bookId={bookId} />
     <AppearancePanel client:only="react" />
     <PlayerBar client:only="react" />
+    {/* Karaoke caption: mounted once for the route and hidden until speech
+        starts. It listens to the controller's window events instead of
+        importing the singleton, because client:only islands can load separate
+        module copies. */}
+    <SpeechCaption client:only="react" />
+    {/* The one selection entry point. It listens to `rr:selection` from both
+        readers and floats over the stage without taking page flow. */}
+    <SelectionPanel client:only="react" />
   </div>
+
+  {/* One editor island for the whole reader route. It returns null unless the
+      address bar asks for `?edit=md` and the stored book is an editable
+      Markdown book; its modal dialog hides and inerts the reader while open. */}
+  <MarkdownEditor client:only="react" bookId={bookId} />
 
   <Fragment slot="rail">
     {/* One island owns the rail body: StudyRail resolves the book and mounts
@@ -42,3 +71,25 @@ const bookId = id === 'offline' ? '' : id;
     <StudyRail client:only="react" bookId={bookId} />
   </Fragment>
 </AppShell>
+
+<style is:global>
+  /* Compare needs the whole width for two or three panes. The rail island is
+     still mounted by the shell; hiding it here keeps the reader/rail contract
+     untouched while compare is active. */
+  html[data-compare='true'] .app--with-rail {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* The hidden rail occupies no width, so the primary pane's fixed dock and
+     the appearance panel centre over the full viewport. */
+  html[data-compare='true'] {
+    --rail-width: 0px;
+  }
+
+  html[data-compare='true'] [data-rail],
+  html[data-compare='true'] [data-sheet-backdrop],
+  html[data-compare='true'] .rail-fab,
+  html[data-compare='true'] [data-sheet-toggle] {
+    display: none !important;
+  }
+</style>

@@ -19,7 +19,9 @@
  *
  * Speech is one utterance per sentence (long sentences are cut at ~180 chars),
  * queued one at a time. That is what lets Pause resume on the same sentence and
- * keeps Chrome's ~15 s utterance limit out of the picture.
+ * keeps Chrome's ~15 s utterance limit out of the picture. The queue itself is
+ * the shared controller (`src/lib/tts/controller.ts`), so Listen and any other
+ * read-aloud surface can never speak over each other.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReaderHandle } from '../epub/reader-context';
@@ -198,8 +200,10 @@ export default function ListenPane({ bookId }: Props) {
 
   // A voice list can change while the pane is open (voiceschanged, a headset
   // disconnecting). Never leave the select pointing at a voice it cannot show.
+  // Wait for the asynchronous list before clearing a restored selection.
   useEffect(() => {
     if (!speech.voiceURI) return;
+    if (speech.voices.length === 0) return;
     if (speech.voices.some((voice) => voice.voiceURI === speech.voiceURI)) return;
     setVoice(null);
   }, [speech.voiceURI, speech.voices, setVoice]);

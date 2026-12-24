@@ -31,7 +31,7 @@ export function PdfProblemCard({ problem, onRetry, downloadUrl, downloadName }: 
       onClick: problem.reload ? () => window.location.reload() : onRetry,
     });
   }
-  actions.push({ id: 'library', label: t('pdf.backToLibrary'), href: '/' });
+  actions.push({ id: 'library', label: t('pdf.backToLibrary'), href: '/library' });
   if (downloadUrl) {
     actions.push({
       id: 'download',

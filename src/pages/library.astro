@@ -1,0 +1,28 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import Library from '../components/library/Library.tsx';
+import PreferencesButton from '../components/preferences/PreferencesButton.tsx';
+---
+
+<AppShell titleKey="meta.shelfTitle" section="Shelf">
+  <Fragment slot="head">
+    <PreferencesButton client:only="react" />
+  </Fragment>
+  <Library client:only="react" />
+</AppShell>
+
+<style is:global>
+  /* Android TWA: in standalone display the shelf owns the viewport, and
+     `viewport-fit=cover` (set by AppShell) lets it draw behind the status and
+     navigation bars. Add the system insets to the existing gutter; on a normal
+     browser they are 0 and the layout is unchanged. The reader route already
+     does this in global.css and is deliberately not touched here. */
+  @media (max-width: 1023px) {
+    .app:not(.app--reader) .pane {
+      padding-top: calc(var(--space-5) + env(safe-area-inset-top, 0px));
+      padding-right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+      padding-bottom: calc(var(--space-9) + env(safe-area-inset-bottom, 0px));
+      padding-left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
+    }
+  }
+</style>

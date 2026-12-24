@@ -7,6 +7,10 @@
 # `'unsafe-inline'` because Astro emits inline theme/rail boot scripts; never
 # add `'unsafe-eval'`. `base-uri 'self'` and the blob: style/font sources are
 # required by the sandboxed EPUB rendition (see public/_headers).
+#
+# The hosted gateway is `/api/ai` on this origin and is covered by `'self'`;
+# never add a gateway host to `connect-src`. The `https:` source is for BYOK
+# direct provider calls only. A future Supabase origin must be listed exactly.
 Options -Indexes
 
 <IfModule mod_headers.c>
@@ -14,9 +18,16 @@ Options -Indexes
   Header always set X-Frame-Options "DENY"
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "no-referrer"
-  Header always set Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=()"
+  Header always set Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(self)"
   Header always set Cross-Origin-Opener-Policy "same-origin"
   Header always set Cross-Origin-Resource-Policy "same-origin"
+
+  # Functional AI traffic is never cacheable. The hosted function already sends
+  # no-store; this covers a static `/api/*` path or a proxy in front of it.
+  <IfModule mod_setenvif.c>
+    SetEnvIf Request_URI "^/api/" api_request
+    Header always set Cache-Control "no-store" env=api_request
+  </IfModule>
 
   # A cached service worker pins an old precache manifest; ask the browser to
   # revalidate it on every navigation.

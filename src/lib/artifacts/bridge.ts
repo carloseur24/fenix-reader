@@ -5,55 +5,44 @@
  * cannot hand a selection to the artifacts panel through context. The frozen
  * names are:
  *
- *   rr:selection  ← { cfiRange, text, chapterLabel }   (Phase 3 → here)
- *   rr:annotate   → { id, cfiRange, color? }           (here → Phase 3)
- *   rr:unannotate → { id }                             (here → Phase 3)
- *   rr:go-to-page → { page }                           (here → Phase 7 PDF)
+ *   rr:selection  ← SelectionSnapshot   (readers → here/Notes/panel)
+ *   rr:annotate   → { id, cfiRange, color? }           (here → EPUB reader)
+ *   rr:unannotate → { id }                             (here → EPUB reader)
+ *   rr:go-to-page → { page }                           (here → PDF reader)
  *
- * The panel must work when Phase 3's highlight bridge is absent: listeners
- * are no-ops when nobody is listening, and a missing selection simply means
- * the reader types a free note. Nothing here throws or blocks a save.
+ * The same event carries EPUB and PDF selections. EPUB supplies a CFI range;
+ * PDF supplies `page` and an empty `cfiRange`. `parseSelectionDetail` accepts
+ * both, and a missing CFI is never a reason to drop a quote.
+ *
+ * The panel must work when the EPUB highlight bridge is absent: listeners are
+ * no-ops when nobody is listening. Nothing here throws or blocks a save.
  *
  * No browser API at module scope.
  */
 
-import { clipText } from './guards';
+import type { SelectionSnapshot } from '../contracts';
+import { isEpubCfi, parseSelectionDetail } from '../selection';
+
+export type { SelectionSnapshot };
+export { isEpubCfi, parseSelectionDetail };
 
 export const SELECTION_EVENT = 'rr:selection';
 export const ANNOTATE_EVENT = 'rr:annotate';
 export const UNANNOTATE_EVENT = 'rr:unannotate';
 export const GO_TO_PAGE_EVENT = 'rr:go-to-page';
 
-/** A text selection the note composer can quote. */
-export interface SelectionSnapshot {
-  /** Collapsed, one-line quote text. Never empty. */
-  text: string;
-  /** A range CFI (`epubcfi(...)`) or '' when the bridge could not supply one. */
-  cfiRange: string;
-  /** TOC label carried by the selection, or ''. */
-  chapterLabel: string;
-}
+/**
+ * Validate and dispatch one selection. This is the only writer of
+ * `rr:selection`; readers never construct the event themselves.
+ */
+export function dispatchSelection(detail: SelectionSnapshot): SelectionSnapshot | null {
+  if (typeof window === 'undefined') return null;
 
-/** True for a syntactically plausible EPUB CFI, including a range CFI. */
-export function isEpubCfi(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const cfi = value.trim();
-  return cfi.startsWith('epubcfi(') && cfi.endsWith(')') && cfi.length > 10;
-}
+  const parsed = parseSelectionDetail(detail);
+  if (!parsed) return null;
 
-/** Validate the untrusted `CustomEvent.detail` before it reaches React. */
-export function parseSelectionDetail(detail: unknown): SelectionSnapshot | null {
-  if (!detail || typeof detail !== 'object') return null;
-  const value = detail as Record<string, unknown>;
-
-  const text = clipText(value.text, 4000);
-  if (!text) return null;
-
-  const rawRange = typeof value.cfiRange === 'string' ? value.cfiRange.trim() : '';
-  const cfiRange = isEpubCfi(rawRange) ? rawRange : '';
-  const chapterLabel = clipText(value.chapterLabel, 160);
-
-  return { text, cfiRange, chapterLabel };
+  window.dispatchEvent(new CustomEvent(SELECTION_EVENT, { detail: parsed }));
+  return parsed;
 }
 
 /** Subscribe to `rr:selection`; returns a cleanup function. */
@@ -72,7 +61,7 @@ export function onReaderSelection(handler: (selection: SelectionSnapshot) => voi
   };
 }
 
-/** Ask Phase 3 to paint a highlight for a saved note. Fire-and-forget. */
+/** Ask the EPUB reader to paint a highlight for a saved note. Fire-and-forget. */
 export function announceAnnotation(id: string, cfiRange: string, color?: string): void {
   if (typeof window === 'undefined' || !id || !isEpubCfi(cfiRange)) return;
   window.dispatchEvent(
@@ -82,7 +71,7 @@ export function announceAnnotation(id: string, cfiRange: string, color?: string)
   );
 }
 
-/** Ask Phase 3 to remove the highlight belonging to a deleted note. */
+/** Ask the EPUB reader to remove the highlight belonging to a deleted note. */
 export function removeAnnotation(id: string): void {
   if (typeof window === 'undefined' || !id) return;
   window.dispatchEvent(new CustomEvent(UNANNOTATE_EVENT, { detail: { id } }));

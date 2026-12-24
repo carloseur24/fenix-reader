@@ -54,6 +54,9 @@ const ABBREVIATIONS = new Set([
 /** Longest text handed to a single `SpeechSynthesisUtterance`. */
 export const MAX_SPEECH_CHARS = 180;
 
+/** Hard cap on utterances per chapter; the rest of the text is dropped. */
+export const MAX_SPEECH_PARTS = 4000;
+
 interface SentenceSegmenter {
   segment(input: string): Iterable<{ segment: string }>;
 }
@@ -187,11 +190,13 @@ function splitLongSentence(sentence: string, maxChars: number): string[] {
 /**
  * The exact queue the speech controller speaks: one string per utterance, in
  * reading order. Index + 1 is what the position line calls a "sentence".
+ * Long chapters stop at `maxParts` so a pathological file cannot queue forever.
  */
 export function toSpeechParts(
   text: string,
   locale = 'en',
   maxChars = MAX_SPEECH_CHARS,
+  maxParts = MAX_SPEECH_PARTS,
 ): string[] {
   const sentences = splitSentences(text, locale);
   const parts: string[] = [];
@@ -199,9 +204,16 @@ export function toSpeechParts(
     Number.isFinite(maxChars) && maxChars >= 20
       ? Math.floor(maxChars)
       : MAX_SPEECH_CHARS;
+  const partLimit =
+    Number.isFinite(maxParts) && maxParts >= 1
+      ? Math.floor(maxParts)
+      : MAX_SPEECH_PARTS;
 
   for (const sentence of sentences) {
-    parts.push(...splitLongSentence(sentence, limit));
+    for (const part of splitLongSentence(sentence, limit)) {
+      parts.push(part);
+      if (parts.length >= partLimit) return parts;
+    }
   }
 
   return parts;

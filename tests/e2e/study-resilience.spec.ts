@@ -7,6 +7,7 @@
  */
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
+  askPickerSection,
   BOOK,
   connectAskProvider,
   idbDelete,
@@ -195,8 +196,8 @@ test('a deleted bookmark becomes an unavailable chip and its task still runs', a
   await openStudyView(page, 'ask');
   await page.getByRole('button', { name: 'Add context' }).click();
   const picker = page.locator('.ask-picker');
-  await picker.locator('.ask-picker__section').nth(0).locator('input[type="checkbox"]').first().check();
-  await picker.locator('.ask-picker__section').nth(1).locator('input[type="checkbox"]').first().check();
+  await askPickerSection(page, 'Notes').locator('input[type="checkbox"]').first().check();
+  await askPickerSection(page, 'Bookmarks').locator('input[type="checkbox"]').first().check();
   await picker.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.ask-chip--ref')).toHaveCount(2);
 
@@ -248,7 +249,7 @@ test('a deleted note becomes an unavailable chip and its task still runs', async
   await openStudyView(page, 'ask');
   await page.getByRole('button', { name: 'Add context' }).click();
   const picker = page.locator('.ask-picker');
-  await picker.locator('.ask-picker__section').nth(0).locator('input[type="checkbox"]').first().check();
+  await askPickerSection(page, 'Notes').locator('input[type="checkbox"]').first().check();
   await picker.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.ask-chip--ref')).toHaveCount(1);
 

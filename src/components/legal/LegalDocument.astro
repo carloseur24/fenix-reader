@@ -1,0 +1,36 @@
+---
+/**
+ * Renders one legal document from its single source in `docs/legal/`.
+ * See `markdown.ts` for the fs read, token replacement and markdown-it setup.
+ */
+import LegalLayout from './LegalLayout.astro';
+import { renderLegalDocument, type LegalDocumentId } from './markdown';
+
+interface Props {
+  document: LegalDocumentId;
+  title: string;
+  description: string;
+  heading: string;
+  path: string;
+  updated: string;
+}
+
+const { document, title, description, heading, path, updated } = Astro.props;
+
+const html = renderLegalDocument(document, {
+  PUBLIC_LEGAL_OPERATOR_NAME: import.meta.env.PUBLIC_LEGAL_OPERATOR_NAME,
+  PUBLIC_LEGAL_OPERATOR_ID: import.meta.env.PUBLIC_LEGAL_OPERATOR_ID,
+  PUBLIC_LEGAL_OPERATOR_ADDRESS: import.meta.env.PUBLIC_LEGAL_OPERATOR_ADDRESS,
+  PUBLIC_LEGAL_OPERATOR_CITY: import.meta.env.PUBLIC_LEGAL_OPERATOR_CITY,
+});
+---
+
+<LegalLayout
+  title={title}
+  description={description}
+  path={path}
+  heading={heading}
+  updated={updated}
+>
+  <article class="legal-doc" set:html={html} />
+</LegalLayout>

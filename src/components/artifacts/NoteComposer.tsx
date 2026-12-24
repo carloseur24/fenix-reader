@@ -10,7 +10,7 @@
  * same 32 links the store enforces.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Bookmark, Note } from '../../lib/contracts';
+import type { Bookmark, Note, NoteGroup } from '../../lib/contracts';
 import {
   MAX_NOTE_BOOKMARKS,
   clipText,
@@ -34,6 +34,12 @@ interface Props {
   /** Every note in the book, for the picker's current link counts. */
   notes: readonly Note[];
   bookmarkIds: readonly string[];
+  /** Groups this note can be assigned to. */
+  groups: readonly NoteGroup[];
+  /** Localized group labels, keyed by group id. */
+  groupLabels: ReadonlyMap<string, string>;
+  /** Selected group id; empty means ungrouped. */
+  groupId: string;
   body: string;
   quote: string;
   /** Chapter label for the quote, when the selection carried one. */
@@ -47,6 +53,7 @@ interface Props {
   focusToken: number;
   error?: string;
   onChangeBody: (value: string) => void;
+  onChangeGroup: (groupId: string) => void;
   onToggleBookmark: (id: string) => void;
   onSave: (source?: 'typed' | 'voice') => void;
   onCancel: () => void;
@@ -58,6 +65,9 @@ export default function NoteComposer({
   bookmarks,
   notes,
   bookmarkIds,
+  groups,
+  groupLabels,
+  groupId,
   body,
   quote,
   quoteLabel,
@@ -67,6 +77,7 @@ export default function NoteComposer({
   focusToken,
   error,
   onChangeBody,
+  onChangeGroup,
   onToggleBookmark,
   onSave,
   onCancel,
@@ -78,6 +89,7 @@ export default function NoteComposer({
   const hintId = useId();
   const pickerId = useId();
   const pickerSearchId = useId();
+  const groupSelectId = useId();
   const dictation = useDictation();
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -116,7 +128,7 @@ export default function NoteComposer({
     return map;
   }, [bookmarks, notes]);
 
-  const groups = useMemo(() => {
+  const bookmarkGroups = useMemo(() => {
     const groupLabel = (bookmark: Bookmark): string => {
       const chapter = bookmark.chapterLabel.trim();
       if (chapter) return chapter;
@@ -312,6 +324,36 @@ export default function NoteComposer({
         onChange={(event) => onChangeBody(event.target.value)}
       />
 
+      <div className="notes-composer__group">
+        <label className="notes-composer__group-label" htmlFor={groupSelectId}>
+          {t('notes.groupPickerLabel')}
+        </label>
+        <select
+          id={groupSelectId}
+          className="notes-composer__group-select"
+          value={groupId}
+          disabled={controlsDisabled}
+          onChange={(event) => onChangeGroup(event.target.value)}
+          data-notes-composer-group="true"
+        >
+          <option value="" data-notes-group-option="ungrouped">
+            {t('notes.groupMoveNone')}
+          </option>
+          {groups.map((group) => (
+            <option
+              key={group.id}
+              value={group.id}
+              data-notes-group-option={group.id}
+            >
+              {groupLabels.get(group.id) ?? group.name}
+            </option>
+          ))}
+        </select>
+        {groups.length === 0 ? (
+          <p className="notes-composer__group-hint">{t('notes.groupPickerEmpty')}</p>
+        ) : null}
+      </div>
+
       {dictation.supported ? (
         <DictationControls dictation={dictation} disabled={controlsDisabled} />
       ) : (
@@ -406,13 +448,13 @@ export default function NoteComposer({
 
             {bookmarks.length === 0 ? (
               <p className="notes-picker__empty">{t('notes.pickerEmpty')}</p>
-            ) : groups.length === 0 ? (
+            ) : bookmarkGroups.length === 0 ? (
               <p className="notes-picker__empty">
                 {t('notes.pickerNoMatch', { query: pickerQuery.trim() })}
               </p>
             ) : (
               <div className="notes-picker__groups">
-                {groups.map((group) => (
+                {bookmarkGroups.map((group) => (
                   <div className="notes-picker__group" key={group.label}>
                     <p className="notes-picker__group-title">{clipText(group.label, 80)}</p>
                     <ul className="notes-picker__rows">

@@ -1,0 +1,76 @@
+/* ==========================================================================
+   Usage meter — the daily AI allowance line
+   --------------------------------------------------------------------------
+   One quiet row of meta text used in the Ask composer dock and the selection
+   result card. It never wraps into a second block: the line, reset and CTA
+   share a wrapping flex row so a narrow phone sheet keeps every word.
+   ========================================================================== */
+
+.usage-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+}
+
+.usage-meter--loading {
+  opacity: 0.75;
+}
+
+.usage-meter__line {
+  min-width: 0;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.usage-meter__reset {
+  white-space: nowrap;
+}
+
+.usage-meter__reset::before {
+  margin-right: var(--space-1);
+  color: var(--rule);
+  content: '·';
+}
+
+.usage-meter__cta {
+  color: var(--accent-text);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.usage-meter__cta:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.usage-meter__cta:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: var(--focus-offset);
+}
+
+/* Checkout is not connected yet: the upgrade entry is a statement, not a link. */
+.usage-meter__cta--soon {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.usage-meter__cta--soon:hover {
+  text-decoration: none;
+}
+
+.usage-meter--selection {
+  padding: 0 var(--space-1);
+}
+
+.usage-meter--unavailable .usage-meter__line {
+  color: var(--ink-soft);
+}

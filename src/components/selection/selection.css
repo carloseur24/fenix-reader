@@ -1,0 +1,563 @@
+/* ==========================================================================
+   Selection action panel
+   --------------------------------------------------------------------------
+   A non-modal toolbar that floats over the reading stage. Desktop is a compact
+   card at the bottom centre; under 720 px it becomes a full-width bottom sheet.
+   Placement is measured in SelectionPanel.tsx so the card never covers the
+   selected words: `data-placement="above"|"top"` overrides the default bottom.
+   Nothing here is in normal flow, so the page never gains a scrollbar.
+   ========================================================================== */
+
+.selection-panel {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  /* Above the PDF's own bottom bar (60/62); the sheets that can open from a
+     click dismiss this panel before they appear. */
+  z-index: 63;
+  display: grid;
+  gap: var(--space-2);
+  width: min(560px, calc(100vw - var(--space-6)));
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  box-shadow:
+    0 18px 48px rgba(4, 11, 26, 0.24),
+    0 2px 8px rgba(4, 11, 26, 0.12);
+  transform: translateX(-50%);
+  animation: selection-panel-in var(--dur-fast) var(--ease-out);
+}
+
+.selection-panel[data-placement='top'] {
+  top: calc(env(safe-area-inset-top, 0px) + 60px);
+  bottom: auto;
+}
+
+@keyframes selection-panel-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Head: one-line quote + close. Chrome uses the sans face everywhere; the
+   quote stays one line so the card cannot grow with a long paragraph. */
+.selection-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.selection-panel__quote {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-panel__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.selection-panel__close svg,
+.selection-panel__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.selection-panel__close:hover,
+.selection-panel__action:hover:not(:disabled) {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.selection-panel__close:focus-visible,
+.selection-panel__action:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+/* Actions ---------------------------------------------------------------- */
+
+.selection-panel__actions {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.selection-panel__action {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 48px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.selection-panel__action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.selection-panel__action[data-active='true'],
+.selection-panel__action[data-copied='true'] {
+  background: var(--paper-sunk);
+  color: var(--accent-text);
+}
+
+.selection-panel__icon {
+  display: grid;
+  place-items: center;
+}
+
+.selection-panel__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Result slot ------------------------------------------------------------ */
+
+.selection-panel__result {
+  display: grid;
+  gap: 6px;
+  max-height: min(46vh, 360px);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper-sunk);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.selection-panel__result-title {
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.selection-panel__result-body {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+/* Feedback --------------------------------------------------------------- */
+
+.selection-panel__feedback {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.selection-panel__feedback--info {
+  color: var(--ink-soft);
+}
+
+.selection-panel__feedback--error {
+  color: var(--accent-text);
+}
+
+/* PDF highlight controls ------------------------------------------------ */
+
+.selection-panel__highlight-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.selection-panel__swatches {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* 44 px targets; the tint is the token the overlay also uses. */
+.selection-panel__swatch {
+  display: block;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: var(--hairline-strong) solid var(--rule);
+  border-radius: 999px;
+  background: var(--swatch-color, var(--accent));
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.selection-panel__swatch[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--paper);
+  opacity: 1;
+}
+
+.selection-panel__swatch:hover {
+  opacity: 1;
+}
+
+.selection-panel__swatch:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: var(--focus-offset);
+}
+
+.selection-panel__hint {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+/* Saved confirmation ---------------------------------------------------- */
+
+.selection-panel__toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  z-index: 64;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 4px 4px var(--space-3);
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  box-shadow:
+    0 18px 48px rgba(4, 11, 26, 0.24),
+    0 2px 8px rgba(4, 11, 26, 0.12);
+  transform: translateX(-50%);
+  animation: selection-panel-in var(--dur-fast) var(--ease-out);
+}
+
+.selection-panel__toast-text {
+  padding-right: var(--space-1);
+}
+
+/* Without Undo there is no trailing 44px target; keep the sentence balanced. */
+.selection-panel__toast[data-selection-highlight-toast-state='existing'] {
+  padding-right: var(--space-3);
+}
+
+.selection-panel__toast-action {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.selection-panel__toast-action:hover {
+  background: var(--paper-sunk);
+}
+
+.selection-panel__toast-action:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+/* Sheet ------------------------------------------------------------------
+   Full-width, safe-area aware, and the only state that traps focus. The
+   measured placement can still lift it above a low selection. */
+
+@media (max-width: 719px) {
+  .selection-panel {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    padding: var(--space-2)
+      calc(var(--space-3) + env(safe-area-inset-right, 0px))
+      calc(var(--space-3) + env(safe-area-inset-bottom, 0px))
+      calc(var(--space-3) + env(safe-area-inset-left, 0px));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    transform: none;
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .selection-panel[data-placement='top'] {
+    right: 0;
+    left: 0;
+    bottom: auto;
+  }
+
+  .selection-panel__head {
+    padding: 0 var(--space-1);
+  }
+
+  .selection-panel__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .selection-panel__action {
+    min-height: 60px;
+  }
+
+  .selection-panel__feedback {
+    padding-bottom: var(--space-1);
+  }
+
+  .selection-panel__toast {
+    right: 8px;
+    left: 8px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    justify-content: space-between;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-panel {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Fast result card
+   --------------------------------------------------------------------------
+   The card is the same slot Phase 2 reserved. States only change the content,
+   never the panel's place. Long quotes or lists are clamped so the toolbar
+   cannot grow into the page. */
+
+.selection-panel__result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.selection-panel__langs {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.selection-panel__lang {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: var(--hairline) solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.selection-panel__lang[data-active='true'] {
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--accent-text);
+}
+
+.selection-panel__lang:focus-visible,
+.selection-panel__result-button:focus-visible {
+  outline: var(--focus-width) solid var(--accent-text);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.selection-panel__result-body--error {
+  color: var(--accent-text);
+}
+
+.selection-panel__draft {
+  max-height: 3.6em;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-mono, var(--font-sans));
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.selection-panel__answer {
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.selection-panel__secondary,
+.selection-panel__note {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.selection-panel__section {
+  color: var(--ink-soft);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.selection-panel__examples-block {
+  display: grid;
+  gap: 2px;
+}
+
+.selection-panel__examples {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.selection-panel__examples li {
+  overflow-wrap: anywhere;
+}
+
+.selection-panel__uncertain {
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.selection-panel__result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+}
+
+.selection-panel__fast {
+  padding: 1px 6px;
+  border: var(--hairline) solid var(--accent-text);
+  color: var(--accent-text);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.selection-panel__result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.selection-panel__result-button {
+  min-height: 44px;
+  padding: 4px 12px;
+  border: var(--hairline) solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.selection-panel__result-button:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.selection-panel__result-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* --------------------------------------------------------------------------
+   Selection references in chat
+   --------------------------------------------------------------------------
+   A quote chip above a user goal, a task's selected passage and the "Fast"
+   badge all use the same quiet evidence block. AskPanel imports this sheet so
+   the styles also load when the rail is mounted outside the reader. */
+
+.chat-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: var(--study-space-1) var(--study-space-2);
+  border-left: 3px solid var(--rule);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  font-style: normal;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.chat-quote--task {
+  margin-bottom: var(--study-space-1);
+  color: var(--ink-soft);
+}
+
+.chat-msg__body > .chat-quote {
+  margin-bottom: var(--study-space-2);
+}
+
+.chat-fast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--study-space-1);
+  flex: none;
+}
+
+.chat-fast__time {
+  color: var(--ink-soft);
+  font-weight: var(--weight-regular, 400);
+  letter-spacing: 0;
+  text-transform: none;
+}

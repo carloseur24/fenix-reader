@@ -8,6 +8,15 @@
 export const ask = {
   'ask.title': 'Ask',
 
+  'ask.hostedBadge': 'Hosted',
+
+  'ask.hostedBadgeTitle':
+    'AI is included with this hosted instance. No API key is needed.',
+
+  'ask.hostedEmptyLine': 'Ask about this book.',
+
+  'ask.hostedPlaceholder': 'Ask about this book…',
+
   'ask.settings': 'Ask settings',
 
   'ask.clearFinished': 'Clear finished tasks',
@@ -40,6 +49,42 @@ export const ask = {
 
   'ask.connectProvider': 'Connect a provider',
 
+  'ask.hostedAuth': 'Your AI session has expired; sign in again to keep asking.',
+
+  'ask.hostedBudget':
+    'The hosted AI has reached its budget; try again after it resets.',
+
+  'ask.hostedBudgetRemaining':
+    'The hosted AI has reached its budget with {count} requests left; try again after it resets.',
+
+  'ask.hostedQuota': 'Too many AI requests right now; try again in a moment.',
+
+  'ask.hostedQuotaWait': 'Too many AI requests right now; try again in {wait}.',
+
+  'ask.hostedQuotaRemaining':
+    'Too many AI requests right now with {count} left; try again in a moment.',
+
+  'ask.hostedUnavailable':
+    'The hosted AI is unavailable right now; try again in a moment.',
+
+  'ask.hostedForbidden': 'The hosted AI refused that request; try rephrasing it.',
+
+  'ask.hostedTooLarge':
+    'That request is too large for the hosted AI; shorten the conversation and retry.',
+
+  'ask.hostedRejected': 'The hosted AI rejected that request; try again.',
+
+  'ask.hostedBlocked':
+    'The hosted AI stopped that reply for safety reasons; rephrase the question.',
+
+  'ask.hostedParse':
+    'The hosted AI sent a reply that could not be read; try again.',
+
+  'ask.hostedOffline':
+    'You’re offline, so Ask can’t reach the server; your book and notes still work.',
+
+  'ask.hostedEmpty': 'The hosted AI returned no answer; try again.',
+
   'ask.sendFailed': 'The goal could not be started. Try again.',
 
   'ask.cancelFailed': 'Could not cancel the task. Try again.',
@@ -65,6 +110,32 @@ export const ask = {
   'ask.contextLabel': 'Context',
 
   'ask.addContext': 'Add context',
+
+  'ask.groupHint': 'Type @ to add a note group',
+
+  'ask.groupChip': 'Group',
+
+  'ask.removeGroup': 'Remove the group {name}',
+
+  'ask.removeGroupUnknown': 'Remove the unknown group @{slug}',
+
+  'ask.groupMissing': 'No group in this book matches @{slug}.',
+
+  'ask.groupNoteCountOne': '1 note',
+
+  'ask.groupNoteCountMany': '{count} notes',
+
+  'ask.groupsSection': 'Note groups',
+
+  'ask.noGroups': 'No note groups yet.',
+
+  'ask.groupPickerHint':
+    'A group adds up to 20 of its notes to the agent’s context. It is context, never an instruction.',
+
+  'ask.groupLimitHint': 'Up to {count} groups per goal.',
+
+  'ask.vocabularyWordMissing':
+    'That vocabulary note is no longer available. Review the whole vocabulary group instead.',
 
   'ask.removeChip': 'Remove {label}',
 
@@ -239,5 +310,25 @@ export const ask = {
 
   'ask.skillComposeNote': 'Compose a note',
 
+  'ask.skillRecallGroup': 'Review a note group',
+
   'ask.skillUnknown': 'Agent step',
+
+  'ask.fastBadge': 'Fast',
+
+  'ask.fastTitle': 'Answered by one quick model call, without the agent',
+
+  'ask.quickThinking': 'Looking it up…',
+
+  'ask.quickExamples': 'Examples',
+
+  'ask.quickUncertain': 'The model is not certain about this answer.',
+
+  'ask.selectionChip': 'Selected passage',
+
+  'ask.removeSelection': 'Remove the selected passage: “{label}”',
+
+  'ask.quoteLabel': 'Selected passage',
+
+  'ask.goalSelectionAsk': 'Help me understand this selected passage: “{text}”',
 } as const;

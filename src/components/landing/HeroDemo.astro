@@ -1,0 +1,459 @@
+---
+/**
+ * The hero demo: a real, tiny HTML/CSS/JS facsimile of the app.
+ *
+ * Server-rendered so the first paint is a complete frame (no layout shift, and
+ * a useful still when JavaScript never arrives). The animation itself is
+ * imported lazily by the loader at the bottom only once the demo intersects
+ * the viewport. No video, GIF, screenshot or reader library is involved.
+ *
+ * Every visible word comes from the page copy (`copy.ts`), so `/` and `/es/`
+ * share one structure and never fall back to the app's stored locale.
+ */
+import {
+  LANDING_BEATS,
+  LANDING_DEMO_TOTAL_MS,
+} from './beats';
+import type { HeroDemoCopy } from './copy';
+import './landing.css';
+
+interface Props {
+  copy: HeroDemoCopy;
+}
+
+const { copy } = Astro.props;
+const firstBeat = LANDING_BEATS[0];
+const firstCaption = firstBeat ? copy.captions[firstBeat.id] : '';
+---
+
+<section
+  class="landing-demo"
+  data-demo
+  data-beat="shelf"
+  data-page="1"
+  data-scene="shelf"
+  data-playing="false"
+  aria-label={copy.sectionLabel}
+>
+  <div class="landing-demo__meta">
+    <p class="landing-demo__badge">
+      <span class="landing-demo__dot" aria-hidden="true"></span>
+      {copy.badge}
+    </p>
+    <p class="landing-demo__source">{copy.source}</p>
+  </div>
+
+  <div
+    class="landing-demo__stage"
+    data-demo-stage
+    role="img"
+    tabindex="0"
+    aria-label={copy.stageLabel}
+    aria-describedby="landing-demo-focus-hint"
+  >
+    <div class="landing-demo__frame">
+      <div class="landing-demo__screen" aria-hidden="true">
+        <!-- Shelf ------------------------------------------------------- -->
+        <div class="ld-scene ld-shelf" data-demo-scene="shelf">
+          <header class="ld-library-bar">
+            <span class="ld-library-bar__brand">
+              <span>fenix</span><strong>Reader</strong>
+            </span>
+            <span class="ld-library-bar__count">{copy.shelf.count}</span>
+          </header>
+
+          <div class="ld-shelf__body">
+            <div class="ld-continue">
+              <div class="ld-cover ld-cover--navy">
+                <span class="ld-cover__rule"></span>
+                <span class="ld-cover__title">Frankenstein</span>
+                <span class="ld-cover__author">Mary Shelley</span>
+              </div>
+              <div class="ld-continue__meta">
+                <p class="ld-continue__kicker">{copy.shelf.continueKicker}</p>
+                <p class="ld-continue__title">Frankenstein</p>
+                <p class="ld-continue__sub">{copy.shelf.continueSub}</p>
+                <span class="ld-continue__track">
+                  <span class="ld-continue__fill"></span>
+                </span>
+                <span class="ld-continue__cta">
+                  {copy.shelf.open} <span aria-hidden="true">→</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="ld-shelf__grid">
+              <div class="ld-shelf-book">
+                <div class="ld-cover ld-cover--gold">
+                  <span class="ld-cover__title">The Yellow Wallpaper</span>
+                  <span class="ld-cover__author">C. P. Gilman</span>
+                </div>
+                <p class="ld-shelf-book__title">The Yellow Wallpaper</p>
+                <p class="ld-shelf-book__author">Charlotte Perkins Gilman</p>
+              </div>
+
+              <div class="ld-shelf-book">
+                <div class="ld-cover ld-cover--paper">
+                  <span class="ld-cover__title">Pride and Prejudice</span>
+                  <span class="ld-cover__author">Jane Austen</span>
+                </div>
+                <p class="ld-shelf-book__title">Pride and Prejudice</p>
+                <p class="ld-shelf-book__author">Jane Austen</p>
+              </div>
+
+              <div class="ld-shelf-book">
+                <div class="ld-cover ld-cover--ink">
+                  <span class="ld-cover__title">The Time Machine</span>
+                  <span class="ld-cover__author">H. G. Wells</span>
+                </div>
+                <p class="ld-shelf-book__title">The Time Machine</p>
+                <p class="ld-shelf-book__author">H. G. Wells</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reader ------------------------------------------------------ -->
+        <div class="ld-scene ld-reader" data-demo-scene="reader">
+          <header class="ld-reader-bar">
+            <span class="ld-reader-bar__back" aria-hidden="true">←</span>
+            <span class="ld-reader-bar__title">
+              <span class="ld-reader-bar__book">Frankenstein</span>
+              <span class="ld-reader-bar__chapter ld-chapter--4">
+                {copy.reader.chapterFour}
+              </span>
+              <span class="ld-reader-bar__chapter ld-chapter--5">
+                {copy.reader.chapterFive}
+              </span>
+            </span>
+            <span class="ld-reader-bar__percent">44%</span>
+          </header>
+
+          <div class="ld-page ld-page--one">
+            <div class="ld-page__inner">
+              <p class="ld-page__chapter">Chapter IV</p>
+              <p class="ld-page__text">
+                I had worked hard for nearly two years, for the sole purpose of
+                infusing life into an inanimate body. For this I had deprived
+                myself of rest and health. I had desired it with an ardour that
+                far exceeded moderation.
+              </p>
+            </div>
+            <span class="ld-page__folio">58</span>
+          </div>
+
+          <div class="ld-page ld-page--two">
+            <div class="ld-page__inner">
+              <p class="ld-page__chapter">Chapter V</p>
+              <p class="ld-page__text">
+                <mark class="ld-mark" data-demo-mark>
+                  It was on a dreary night of November that I beheld the
+                  accomplishment of my toils.
+                </mark>
+                With an anxiety that almost amounted to agony, I collected the
+                instruments of life around me, that I might infuse a spark of
+                being into the lifeless thing that lay at my feet.
+              </p>
+              <p class="ld-page__text">
+                I saw the dull yellow eye of the creature open; it breathed
+                hard, and a convulsive motion agitated its limbs.
+              </p>
+            </div>
+            <span class="ld-page__folio">59</span>
+          </div>
+
+          <!-- Static ribbon: only visible for the reduced-motion still frame -->
+          <div class="ld-annotations" data-demo-annotations>
+            {copy.annotations.map((label, annotationIndex) => (
+              <span class="ld-annotation">
+                <span class="ld-annotation__num">{annotationIndex + 1}</span>
+                {label}
+              </span>
+            ))}
+          </div>
+
+          <!-- Selection action panel ------------------------------------ -->
+          <div class="ld-panel" data-demo-panel>
+            <div class="ld-panel__head">
+              <p class="ld-panel__quote">It was on a dreary night of November…</p>
+              <span class="ld-panel__close" aria-hidden="true">×</span>
+            </div>
+
+            <div class="ld-panel__result" data-demo-result>
+              <div class="ld-result__head">
+                <span class="ld-result__title">{copy.panel.translation}</span>
+                <span class="ld-result__langs">
+                  <span class="ld-result__lang">EN</span>
+                  <span class="ld-result__lang is-active">ES</span>
+                </span>
+              </div>
+              <p class="ld-result__answer" lang="es">
+                Fue en una lúgubre noche de noviembre cuando contemplé el
+                resultado de mis fatigas.
+              </p>
+              <p class="ld-result__meta">
+                <span class="ld-chip">{copy.panel.sample}</span>
+                <span>{copy.panel.noModel}</span>
+              </p>
+              <div class="ld-result__actions">
+                <span class="ld-result__btn">{copy.panel.copy}</span>
+                <span class="ld-result__btn">{copy.panel.saveNote}</span>
+                <span class="ld-result__btn">{copy.panel.openAsk}</span>
+              </div>
+            </div>
+
+            <div class="ld-panel__actions">
+              <span class="ld-action">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M6 3h9l4 4v14H6z" stroke-linejoin="round"></path>
+                    <path d="M15 3v5h4M9 13h7M9 17h5" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.note}</span>
+              </span>
+              <span class="ld-action">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M7 3h10v18l-5-4-5 4z" stroke-linejoin="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.bookmark}</span>
+              </span>
+              <span class="ld-action">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M4 5h16v11H9l-5 4z" stroke-linejoin="round"></path>
+                    <path d="M8 9h8M8 12h5" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.ask}</span>
+              </span>
+              <span class="ld-action ld-action--translate">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M4 5h9M8.5 5v2M11 5c0 4-3 7-7 8" stroke-linecap="round"></path>
+                    <path d="M6 10c1.4 2.4 3.4 4 6 5" stroke-linecap="round"></path>
+                    <path d="M13 19l3.5-8 3.5 8M14.5 16h4" stroke-linecap="round" stroke-linejoin="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.translate}</span>
+              </span>
+              <span class="ld-action">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5z" stroke-linejoin="round"></path>
+                    <path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19M8 7h7" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.define}</span>
+              </span>
+              <span class="ld-action">
+                <span class="ld-action__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <rect x="9" y="9" width="11" height="12" rx="1"></rect>
+                    <path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h4" stroke-linejoin="round"></path>
+                  </svg>
+                </span>
+                <span class="ld-action__label">{copy.panel.copy}</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Listen sheet ---------------------------------------------- -->
+          <div class="ld-listen" data-demo-listen>
+            <div class="ld-listen__head">
+              <div>
+                <p class="ld-listen__kicker">{copy.listen.kicker}</p>
+                <p class="ld-listen__title">{copy.listen.title}</p>
+              </div>
+              <span class="ld-listen__close" aria-hidden="true">×</span>
+            </div>
+            <div class="ld-listen__controls">
+              <span class="ld-listen__play" aria-hidden="true">▶</span>
+              <span class="ld-listen__rate">1×</span>
+              <span class="ld-listen__status">{copy.listen.status}</span>
+            </div>
+            <p class="ld-listen__sentence">
+              <span class="ld-word" data-demo-word>It</span>{" "}
+              <span class="ld-word" data-demo-word>was</span>{" "}
+              <span class="ld-word" data-demo-word>on</span>{" "}
+              <span class="ld-word" data-demo-word>a</span>{" "}
+              <span class="ld-word" data-demo-word>dreary</span>{" "}
+              <span class="ld-word" data-demo-word>night</span>{" "}
+              <span class="ld-word" data-demo-word>of</span>{" "}
+              <span class="ld-word" data-demo-word>November</span>{" "}
+              <span class="ld-word" data-demo-word>that</span>{" "}
+              <span class="ld-word" data-demo-word>I</span>{" "}
+              <span class="ld-word" data-demo-word>beheld</span>{" "}
+              <span class="ld-word" data-demo-word>the</span>{" "}
+              <span class="ld-word" data-demo-word>accomplishment</span>{" "}
+              <span class="ld-word" data-demo-word>of</span>{" "}
+              <span class="ld-word" data-demo-word>my</span>{" "}
+              <span class="ld-word" data-demo-word>toils.</span>
+            </p>
+            <span class="ld-listen__track">
+              <span class="ld-listen__fill"></span>
+            </span>
+          </div>
+
+          <!-- Saved note ------------------------------------------------ -->
+          <div class="ld-note" data-demo-note>
+            <p class="ld-note__kicker">
+              <span class="ld-note__check" aria-hidden="true">✓</span>
+              {copy.note.saved}
+            </p>
+            <p class="ld-note__quote">
+              “It was on a dreary night of November that I beheld the
+              accomplishment of my toils.”
+            </p>
+            <p class="ld-note__body" lang="es">
+              Fue en una lúgubre noche de noviembre cuando contemplé el
+              resultado de mis fatigas.
+            </p>
+            <p class="ld-note__meta">{copy.note.meta}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="visually-hidden" id="landing-demo-focus-hint">
+    {copy.stageHint}
+  </p>
+
+  <div class="landing-demo__progress-row">
+    <div
+      class="landing-demo__progress"
+      data-demo-progress
+      data-valuetext-template={copy.beatOf}
+      data-static-valuetext={copy.staticState}
+      role="progressbar"
+      aria-label={copy.progressLabel}
+      aria-valuemin="0"
+      aria-valuemax={LANDING_DEMO_TOTAL_MS}
+      aria-valuenow="0"
+      aria-valuetext={copy.readyText}
+    >
+      {LANDING_BEATS.map((beat) => (
+        <span
+          class="landing-demo__seg"
+          data-demo-seg
+          data-beat-id={beat.id}
+          data-caption={copy.captions[beat.id]}
+          style="--fill: 0"
+        ></span>
+      ))}
+    </div>
+  </div>
+
+  <div class="landing-demo__readout">
+    <p class="landing-demo__caption" data-demo-caption>
+      {firstCaption}
+    </p>
+    <p class="landing-demo__caption landing-demo__caption--static">
+      {copy.staticCaption}
+    </p>
+
+    <div class="landing-demo__buttons">
+      <button
+        type="button"
+        class="landing-demo__control landing-demo__control--toggle"
+        data-demo-toggle
+        data-label-play={copy.play}
+        data-label-pause={copy.pause}
+        data-label-resume={copy.resume}
+        data-aria-play={copy.playAria}
+        data-aria-pause={copy.pauseAria}
+        data-aria-resume={copy.resumeAria}
+        aria-label={copy.playAria}
+        title={copy.play}
+      >
+        <span class="landing-demo__control-icon" aria-hidden="true">
+          <svg
+            class="landing-demo__icon landing-demo__icon--play"
+            viewBox="0 0 24 24"
+          >
+            <path d="M8 5l11 7-11 7z" fill="currentColor"></path>
+          </svg>
+          <svg
+            class="landing-demo__icon landing-demo__icon--pause"
+            viewBox="0 0 24 24"
+          >
+            <path
+              d="M8 5v14M16 5v14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"></path>
+          </svg>
+        </span>
+        <span data-demo-toggle-label>{copy.play}</span>
+      </button>
+
+      <button
+        type="button"
+        class="landing-demo__control landing-demo__control--icon"
+        data-demo-replay
+        aria-label={copy.replay}
+        title={copy.replayTitle}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M20 12a8 8 0 1 1-2.34-5.66"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"></path>
+          <path
+            d="M20 4v5h-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+</section>
+
+<script>
+  // The only eager script. It mounts the state machine when the demo first
+  // becomes visible, so the reader libraries and the animation chunk stay off
+  // the critical path. The full markup above is already in the HTML.
+  const root = document.querySelector<HTMLElement>('[data-demo]');
+
+  if (root && root.dataset.mounted !== 'true') {
+    const demoRoot = root;
+    let loaded = false;
+    let observer: IntersectionObserver | null = null;
+
+    const load = (): void => {
+      if (loaded) return;
+      loaded = true;
+      observer?.disconnect();
+      void import('./landing-demo')
+        .then(({ initLandingDemo }) => {
+          initLandingDemo(demoRoot);
+        })
+        .catch((error) => {
+          // The server-rendered still frame is already useful; a failed chunk
+          // must not break the rest of the landing page.
+          console.error('The hero demo could not load.', error);
+        });
+    };
+
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) load();
+        },
+        { threshold: 0.05 },
+      );
+      observer.observe(demoRoot);
+    } else {
+      load();
+    }
+  }
+</script>

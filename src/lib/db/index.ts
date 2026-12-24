@@ -9,7 +9,8 @@
  *    `as any` or reach for raw IDB transactions.
  *
  * Stores, created in schema.ts: v1 added books, progress, bookmarks, notes,
- * threads, messages, chunks, settings and crypto; v2 added tasks.
+ * threads, messages, chunks, settings and crypto; v2 added tasks; v3 added
+ * noteGroups.
  */
 import { openDB, type IDBPDatabase } from 'idb';
 import {
@@ -26,7 +27,7 @@ export * from './schema';
 
 /**
  * `DBSchema` carries an index signature, so `keyof ReadingRoomDB` widens to
- * `string`. The runtime stores are still the ten frozen names; narrow here
+ * `string`. The runtime stores are still the eleven frozen names; narrow here
  * rather than touching the frozen schema file.
  */
 type KnownStore =
@@ -39,7 +40,8 @@ type KnownStore =
   | 'chunks'
   | 'settings'
   | 'crypto'
-  | 'tasks';
+  | 'tasks'
+  | 'noteGroups';
 
 let dbPromise: Promise<IDBPDatabase<ReadingRoomDB>> | null = null;
 

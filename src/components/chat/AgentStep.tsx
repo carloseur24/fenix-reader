@@ -63,6 +63,7 @@ const SKILL_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   'connect-ideas': 'ask.skillConnectIdeas',
   'plan-next': 'ask.skillPlanNext',
   'compose-note': 'ask.skillComposeNote',
+  'recall-group': 'ask.skillRecallGroup',
 };
 
 const STATUS_KEYS: Record<AgentStepModel['status'], MessageKey> = {

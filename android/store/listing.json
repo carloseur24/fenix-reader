@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "status": "draft-not-submittable",
+  "updated": "2026-12-09",
+  "packageId": "io.github.carloseur24.fenixreader",
+  "playTitle": "fenixReader: EPUB & PDF",
+  "launcherName": "fenixReader",
+  "category": "Books & Reference",
+  "defaultLanguage": "en-US",
+  "shortDescription": "Offline EPUB & PDF reader with translation, notes, and captioned listening.",
+  "shortDescriptionLength": 75,
+  "shortDescriptionMaxLength": 80,
+  "fullDescription": {
+    "source": "../../docs/android/store.md#3-full-description",
+    "maxLength": 4000,
+    "characterCount": 2021,
+    "containsPriceOrPurchaseCta": false
+  },
+  "contact": {
+    "supportEmail": null,
+    "website": null,
+    "privacyPolicyUrl": null,
+    "termsUrl": null,
+    "supportUrl": null,
+    "note": "Owner-supplied values. Do not submit while null."
+  },
+  "pricing": {
+    "download": "free",
+    "inAppPurchases": false,
+    "ads": false,
+    "purchaseUiInApp": false,
+    "externalPaymentLinkInApp": false
+  },
+  "contentRating": {
+    "expected": "Everyone / 3+",
+    "status": "questionnaire-pending",
+    "source": "../../docs/android/store.md#5-content-rating-questionnaire"
+  },
+  "dataSafety": {
+    "status": "draft",
+    "source": "../../docs/android/store.md#6-data-safety",
+    "dependsOnProductionConfiguration": true
+  },
+  "assets": {
+    "icon": {
+      "path": "../store_icon.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "status": "exists",
+      "note": "RGBA PNG generated from public/icons/icon-512.png. Verify no transparent corners and no pre-rounded mask before upload."
+    },
+    "featureGraphic": {
+      "path": null,
+      "width": 1024,
+      "height": 500,
+      "format": "JPEG or 24-bit PNG, no alpha",
+      "status": "missing",
+      "sourceAssets": [
+        "../../public/brand/fenixReader-horizontal-dark.webp",
+        "../../public/brand/fenixReader-isotipo-dark.png",
+        "../../public/og.png"
+      ],
+      "note": "public/og.png is 1200x630; re-lay out at 1024x500 instead of cropping."
+    },
+    "phoneScreenshots": {
+      "directory": "screenshots/",
+      "targetCount": 6,
+      "minCount": 2,
+      "maxCount": 8,
+      "status": "not-captured",
+      "manifest": "screenshots/manifest.json"
+    },
+    "tabletScreenshots": {
+      "directory": "screenshots/",
+      "status": "optional-not-captured",
+      "note": "Add only after capturing and checking the real tablet layout; do not promise a tablet-optimised experience in copy."
+    },
+    "promoVideo": {
+      "status": "none"
+    }
+  },
+  "policy": {
+    "selectedPath": "reader-only-twa",
+    "playBillingIntegrated": false,
+    "webCheckoutLinkedFromApp": false,
+    "googlePayUsedForDigitalGoods": false,
+    "landingPlansReachableInApp": "unverified-blocker",
+    "inAppUpgradeCtaPresent": "unverified-blocker",
+    "manageSubscriptionLink": "disabled-placeholder",
+    "note": "If digital subscriptions are later sold inside the TWA, Google Play Billing (Digital Goods API + Payment Request + server verification/RTDN) is required. Google Pay is not a digital-goods billing system."
+  },
+  "legal": {
+    "privacyDraft": "../../docs/legal/privacy.md",
+    "termsDraft": "../../docs/legal/terms.md",
+    "published": false,
+    "note": "Drafts contain release-owner placeholders and must be reviewed and published at stable HTTPS URLs before submission."
+  },
+  "blockers": [
+    "Final production origin not chosen",
+    "Operator legal name, address, jurisdiction, privacy email and support email missing",
+    "/privacy, /terms and /support are not published routes",
+    "Feature graphic missing",
+    "Phone and tablet screenshots not captured",
+    "Landing page plans/paid CTAs are in TWA scope; app-mode suppression not verified",
+    "Usage-meter upgrade CTA and account-menu Manage subscription entry are still app surfaces; suppress/keep disabled",
+    "Data safety answers depend on the production auth/hosted-AI/web-import configuration",
+    "Closed-testing requirement must be confirmed in Play Console",
+    "No build or device evidence; device smoke belongs to FINAL"
+  ]
+}

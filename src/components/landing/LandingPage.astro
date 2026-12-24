@@ -1,0 +1,143 @@
+---
+/**
+ * One landing document, two languages.
+ *
+ * `/` and `/es/` mount this component with a different `locale`; the URL is
+ * the language, not the app's `ui:locale`. The shell is told `translate={false}`
+ * so its client i18n boot leaves the document alone, and the head carries the
+ * canonical, hreflang, Open Graph and Twitter metadata for this URL.
+ */
+import AppShell from '../../layouts/AppShell.astro';
+import { Faq } from './Faq';
+import { FeatureSection } from './FeatureSection';
+import Footer from './Footer.astro';
+import HeroDemo from './HeroDemo.astro';
+import { PlansSection } from './PlansSection';
+import { landingCopy, type LandingLocale } from './copy';
+
+interface Props {
+  locale: LandingLocale;
+}
+
+const { locale } = Astro.props;
+const copy = landingCopy(locale);
+
+/**
+ * Canonical origin. The Netlify site name comes from docs/deploy-netlify.md;
+ * a custom domain can be supplied at build time without touching this page.
+ */
+const SITE_ORIGIN = (
+  import.meta.env.PUBLIC_SITE_URL ||
+  Astro.site?.origin ||
+  'https://fenix-reader.netlify.app'
+).replace(/\/+$/, '');
+const path = locale === 'es' ? '/es/' : '/';
+const canonical = `${SITE_ORIGIN}${path}`;
+const englishUrl = `${SITE_ORIGIN}/`;
+const spanishUrl = `${SITE_ORIGIN}/es/`;
+const ogImage = `${SITE_ORIGIN}/og.png`;
+---
+
+<AppShell
+  lang={copy.htmlLang}
+  title={copy.meta.title}
+  description={copy.meta.description}
+  translate={false}
+  skipLabel={copy.chrome.skip}
+  homeLabel={copy.chrome.home}
+  brandHref={copy.routes.home}
+>
+  <Fragment slot="head">
+    <a
+      class="landing-lang"
+      href={copy.switch.href}
+      hreflang={copy.switch.lang}
+      lang={copy.switch.lang}
+    >
+      {copy.switch.label}
+    </a>
+  </Fragment>
+
+  <Fragment slot="meta">
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href={englishUrl} />
+    <link rel="alternate" hreflang="es" href={spanishUrl} />
+    <link rel="alternate" hreflang="x-default" href={englishUrl} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="fenixReader" />
+    <meta property="og:title" content={copy.meta.title} />
+    <meta property="og:description" content={copy.meta.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={copy.meta.ogImageAlt} />
+    <meta property="og:locale" content={copy.meta.ogLocale} />
+    <meta property="og:locale:alternate" content={copy.meta.ogLocaleAlternate} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={copy.meta.title} />
+    <meta name="twitter:description" content={copy.meta.description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={copy.meta.ogImageAlt} />
+  </Fragment>
+
+  <div class="landing">
+    <section class="landing__hero" aria-labelledby="landing-title">
+      <div class="landing__intro">
+        <p class="landing__eyebrow">{copy.hero.eyebrow}</p>
+        <span class="landing__rule" aria-hidden="true"></span>
+        <h1 class="landing__title" id="landing-title">
+          {copy.hero.title}
+        </h1>
+        <p class="landing__lede">{copy.hero.lede}</p>
+        <div class="landing__cta">
+          <a class="landing-btn landing-btn--primary" href={copy.routes.library}>
+            {copy.hero.primaryCta}
+          </a>
+          <a class="landing-btn" href="#plans">{copy.hero.secondaryCta}</a>
+        </div>
+      </div>
+
+      <div class="landing__demo">
+        <HeroDemo copy={copy.hero.demo} />
+      </div>
+    </section>
+
+    <div class="landing-features" id="features">
+      <header class="landing-features__head">
+        <p class="landing-features__eyebrow">{copy.featuresIntro.eyebrow}</p>
+        <p class="landing-features__lede">{copy.featuresIntro.lede}</p>
+      </header>
+
+      {copy.features.map((feature) => <FeatureSection feature={feature} />)}
+    </div>
+
+    <PlansSection copy={copy.plans} locale={copy.locale} client:visible />
+    <Faq copy={copy.faq} />
+    <Footer copy={copy.footer} locale={locale} />
+  </div>
+</AppShell>
+
+<script>
+  // The miniatures are complete without JavaScript. When motion is allowed,
+  // mark only the visible ones as in view so CSS can run their one small
+  // animation; leaving the viewport stops it instead of burning a timer.
+  const figures = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-demo-figure]'),
+  );
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  if (figures.length > 0 && 'IntersectionObserver' in window && !motion.matches) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.toggleAttribute('data-inview', entry.isIntersecting);
+        }
+      },
+      { threshold: 0.3 },
+    );
+    for (const figure of figures) observer.observe(figure);
+  }
+</script>

@@ -1,0 +1,65 @@
+{
+  "packageId": "io.github.carloseur24.fenixreader",
+  "host": "fenix-reader.netlify.app",
+  "name": "fenixReader",
+  "launcherName": "fenixReader",
+  "display": "standalone",
+  "themeColor": "#071836",
+  "themeColorDark": "#071836",
+  "navigationColor": "#071836",
+  "navigationColorDark": "#071836",
+  "navigationDividerColor": "#00000000",
+  "navigationDividerColorDark": "#00000000",
+  "backgroundColor": "#071836",
+  "enableNotifications": false,
+  "startUrl": "/library",
+  "shareTarget": {
+    "action": "https://fenix-reader.netlify.app/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "application/epub+zip",
+            "application/pdf",
+            "text/markdown",
+            "text/x-markdown"
+          ]
+        }
+      ]
+    }
+  },
+  "fileHandlers": [
+    {
+      "actionUrl": "https://fenix-reader.netlify.app/library",
+      "mimeTypes": [
+        "application/epub+zip",
+        "application/pdf",
+        "text/markdown",
+        "text/x-markdown"
+      ]
+    }
+  ],
+  "iconUrl": "https://fenix-reader.netlify.app/icons/icon-512.png",
+  "maskableIconUrl": "https://fenix-reader.netlify.app/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "fenixreader"
+  },
+  "appVersionCode": 1,
+  "appVersion": "0.1.0+1",
+  "generatorApp": "fenix-reader",
+  "webManifestUrl": "https://fenix-reader.netlify.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://fenix-reader.netlify.app/",
+  "minSdkVersion": 29,
+  "orientation": "any",
+  "fingerprints": []
+}

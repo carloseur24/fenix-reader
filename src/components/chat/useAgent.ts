@@ -14,7 +14,7 @@
  * blocked here. Proposed notes are written only when the reader taps Save.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Bookmark, ChatMessage, Note } from '../../lib/contracts';
+import type { Bookmark, ChatMessage, Note, SelectionQuote } from '../../lib/contracts';
 import {
   activeTaskId,
   cancel as cancelTask,
@@ -64,7 +64,11 @@ export interface UseAgentResult {
   sendError: string | null;
   savedProposals: ReadonlySet<string>;
   dismissedProposals: ReadonlySet<string>;
-  send: (goal: string, refs?: readonly string[]) => Promise<AgentTask | null>;
+  send: (
+    goal: string,
+    refs?: readonly string[],
+    selection?: SelectionQuote,
+  ) => Promise<AgentTask | null>;
   cancel: (taskId: string) => Promise<void>;
   retry: (taskId: string, stepId: string) => Promise<void>;
   resume: () => Promise<void>;
@@ -271,14 +275,18 @@ export function useAgent(bookId: string): UseAgentResult {
   }, [bookId, load, syncQueue]);
 
   const send = useCallback(
-    async (goal: string, refs: readonly string[] = []): Promise<AgentTask | null> => {
+    async (
+      goal: string,
+      refs: readonly string[] = [],
+      selection?: SelectionQuote,
+    ): Promise<AgentTask | null> => {
       setSendError(null);
       try {
         // The background pass starts when the rail mounts; a reader who asks in
         // the first seconds joins that same promise instead of racing it. An
         // empty chunk table is what makes a step answer "not in this book".
         await ensureChunks(bookId).catch(() => undefined);
-        const task = await startTask(bookId, goal, refs);
+        const task = await startTask(bookId, goal, refs, selection);
         if (task.bookId === currentBookRef.current) {
           setTasks((current) => mergeTask(current, task));
           syncQueue();

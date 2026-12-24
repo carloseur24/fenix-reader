@@ -14,14 +14,30 @@
 [build.environment]
   # Keep this in sync with .nvmrc and .github/workflows/ci.yml.
   NODE_VERSION = "22.23.4"
-  # Route `custom` chat requests through the same-origin function below. The
+  # Route `custom` chat requests through the same-origin BYOK relay below. The
   # flag only changes the client; providers that support browser CORS keep
-  # their direct path (the runner proxies `custom` only).
+  # their direct path (the runner proxies `custom` only). Hosted mode does not
+  # use this flag: it always calls `/api/ai`.
   PUBLIC_USE_PROXY = "true"
 
 [functions]
-  # Netlify Functions v2. `chat.ts` declares its own public path (`/api/chat`),
-  # so no redirect rule is needed.
+  # Netlify Functions v2. `chat.ts`, `fetch-page.ts` and `ai.ts` declare their
+  # own public paths (`/api/chat`, `/api/fetch-page`, `/api/ai`), so no
+  # redirect rules are needed.
+  #
+  # `/api/chat` is the public BYOK relay: the caller's own key is forwarded
+  # once and never stored. `/api/ai` is the hosted secret gateway: it reads
+  # AI_BASE_URL, AI_API_KEY, AI_MODEL and the auth/allowlist variables from
+  # the server environment only. Never put those values in
+  # `[build.environment]` or a PUBLIC_* variable; a PUBLIC_* value ships in the
+  # browser bundle. No secret belongs in this file.
+  #
+  # The hosted gateway also reads server-only budget variables:
+  # AI_MONTHLY_BUDGET_USD (default 10), AI_DAILY_REQUEST_CAP (default 200),
+  # AI_DAILY_TOKEN_CAP (default 1,000,000), AI_INPUT_USD_PER_MTOK and
+  # AI_OUTPUT_USD_PER_MTOK. It logs one structured `ai_usage` row per request;
+  # the guard is per function instance until Plan 9 adds a durable sink. See
+  # `docs/ops/ai-budget.md`.
   directory = "netlify/functions"
 
 # Netlify's post-processing can rewrite HTML and asset URLs. The build already

@@ -41,6 +41,16 @@ export const listen = {
 
   'listen.playChapterAria': '{action} el capítulo',
 
+  'listen.captionLabel': 'Lectura en voz alta',
+
+  'listen.captionAria': 'La voz sigue esta frase: {sentence}',
+
+  'listen.captionPause': 'Pausar la lectura',
+
+  'listen.captionResume': 'Reanudar la lectura',
+
+  'listen.captionStop': 'Detener la lectura',
+
   'listen.readFromHere': 'Leer desde aquí',
 
   'listen.nothingQueued': 'Nada en cola',

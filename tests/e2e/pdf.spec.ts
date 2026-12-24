@@ -142,6 +142,23 @@ test('PDF pages carry a selectable text layer and a derived contents', async ({ 
   await expect(layer.locator('span').first()).toBeVisible({ timeout: 20_000 });
   await expect(layer).toContainText('Chapter 1');
 
+  // Spans alone are not enough: the sheet itself must have the page's width.
+  // pdf.js sizes it with `round(…, var(--scale-round-x))`; if that variable is
+  // missing the width falls back to 0 and hit-testing never reaches a span.
+  const sheet = page.locator('.pdf-page .textLayer.pdf-page__text-sheet').first();
+  const host = page.locator('.pdf-page .pdf-page__text');
+  await expect
+    .poll(async () => (await sheet.boundingBox())?.width ?? 0, { timeout: 10_000 })
+    .toBeGreaterThan(100);
+  const sheetBox = await sheet.boundingBox();
+  const hostBox = await host.boundingBox();
+  expect(sheetBox?.width ?? 0).toBeGreaterThan((hostBox?.width ?? 0) * 0.9);
+  expect(
+    await sheet.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue('--scale-round-x').trim(),
+    ),
+  ).toBe('1px');
+
   const selected = await page.evaluate(() => {
     const span = document.querySelector('.pdf-page .textLayer span');
     if (!span) return '';
@@ -153,6 +170,15 @@ test('PDF pages carry a selectable text layer and a derived contents', async ({ 
     return selection?.toString() ?? '';
   });
   expect(selected.trim().length).toBeGreaterThan(0);
+
+  // A real selection must reach the panel as geometry, not as "no text layer".
+  // Highlight is the action that proves the sheet produced usable rects.
+  const panel = page.locator('[data-selection-panel="true"]');
+  const highlight = panel.locator('[data-selection-action="highlight"]');
+  await expect(highlight).toBeVisible({ timeout: 10_000 });
+  await expect(highlight).toBeEnabled();
+  await expect(panel.locator('[data-selection-highlight-hint="true"]')).toHaveCount(0);
+  await expect(panel).not.toContainText('no selectable text');
 
   // This fixture has no embedded outline, so the drawer is built from the
   // page text. A book that knows its chapters is a book the chat can cite.

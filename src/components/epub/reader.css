@@ -183,19 +183,33 @@
   z-index: 0;
 }
 
+/*
+ * Margin presets frame the rendition; they never pad its body.
+ *
+ * epub.js owns the body padding (and re-asserts it inline on every layout), so
+ * the only inset that survives a reflow is the frame's own box. A percentage
+ * alone collapsed on a phone: 2.5 % of a 390 px stage is 10 px, which reads as
+ * no margin at all. Each preset therefore has a pixel floor — 16 / 32 / 56 px
+ * at 390 px — while the percentage still scales the gutter on a wider stage.
+ * The upper bound only protects an unusually wide measured column (a large
+ * text size); it sits above every width the app can reach below the desktop
+ * breakpoint, so a tablet keeps the old percentage. On a desktop the column is
+ * capped by `--rr-read-measure`, so the values stay at the current
+ * ≈17 / 34 / 62 px.
+ */
 .rr-epub[data-margin='narrow'] .rr-epub__viewer {
-  left: 2.5%;
-  right: 2.5%;
+  left: clamp(16px, 2.5%, 32px);
+  right: clamp(16px, 2.5%, 32px);
 }
 
 .rr-epub[data-margin='medium'] .rr-epub__viewer {
-  left: 5%;
-  right: 5%;
+  left: clamp(32px, 5%, 56px);
+  right: clamp(32px, 5%, 56px);
 }
 
 .rr-epub[data-margin='wide'] .rr-epub__viewer {
-  left: 9%;
-  right: 9%;
+  left: clamp(56px, 9%, 96px);
+  right: clamp(56px, 9%, 96px);
 }
 
 .rr-epub__viewer iframe {
@@ -469,6 +483,23 @@ html[data-theme='night'] .rr-hl {
   mix-blend-mode: screen;
 }
 
+/*
+ * The Listen caption paints a transient karaoke word inside the rendition
+ * iframe. The effective colours are generated per theme in
+ * `src/lib/epub/fonts.ts` (`applyReaderPalette`); keep the two in sync. This
+ * rule covers any future non-iframe use of `.rr-tts-word`. The span is local
+ * to the section, never an epub.js annotation, and is removed on pause/stop,
+ * page change and teardown.
+ */
+.rr-tts-word {
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 120ms ease-out;
+}
+
 /* Responsive and motion --------------------------------------------------- */
 
 @media (max-width: 640px) {
@@ -501,6 +532,10 @@ html[data-theme='night'] .rr-hl {
   .rr-reader-state__spinner {
     animation: none;
     border-top-color: var(--accent);
+  }
+
+  .rr-tts-word {
+    transition: none;
   }
 }
 

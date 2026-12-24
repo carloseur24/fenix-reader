@@ -12,6 +12,16 @@ export const settings = {
   'settings.lede':
     'Trae tu propia clave. No se envía nada a fenixReader: las solicitudes van de esta página al proveedor que elijas.',
 
+  'settings.hostedLede':
+    'La IA está incluida en tu plan. No hay nada que configurar aquí.',
+
+  'settings.hostedModel': 'Modelo: {provider} · {model}',
+
+  'settings.hostedModelGeneric': 'El servidor elige el modelo.',
+
+  'settings.hostedPrivacy':
+    'Las preguntas pasan por el servidor de esta aplicación, que guarda la clave del proveedor. El proveedor recibe tu pregunta y los pasajes que cita; la clave nunca llega a este navegador.',
+
   'settings.provider': 'Proveedor',
 
   'settings.providerDocs': 'Documentación del proveedor ↗',

@@ -14,6 +14,11 @@
 .pdf-reader {
   --pdf-page-gutter: 16px;
   --pdf-sheet-shadow: 0 1px 2px rgba(4, 11, 26, 0.12), 0 10px 30px rgba(4, 11, 26, 0.1);
+  /* Highlight tints; `highlights.ts` supplies literal fallbacks when an older
+     cached sheet has no `--hl-*` values yet. */
+  --hl-accent: #d9b15f;
+  --hl-amber: #c98a2e;
+  --hl-teal: #2f8f88;
 
   position: relative;
   isolation: isolate;
@@ -265,16 +270,31 @@
 }
 
 /*
- * Claim the swipe axis before a finger lands. Without this the browser reads a
- * horizontal drag as an overscroll/back gesture, fires pointercancel, and the
- * page never turns. The other axis stays native so a tall page can still pan.
+ * Split the gesture axes before a finger lands. The primary axis belongs to
+ * the reader: claiming it stops the browser reading a drag as an
+ * overscroll/back gesture, which would fire pointercancel before the page can
+ * turn or pan. The secondary axis stays native, so a tall page still scrolls
+ * and a vertical page turn still works. Browser viewport zoom on pinch is
+ * deliberately absent: two fingers re-rasterise the PDF through the reader's
+ * zoom ladder, so the app chrome cannot be magnified from the stage.
  */
 .pdf-stage[data-flow='fixed'][data-direction='horizontal'] {
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
 }
 
 .pdf-stage[data-flow='fixed'][data-direction='vertical'] {
-  touch-action: pan-x pinch-zoom;
+  touch-action: pan-x;
+}
+
+/*
+ * A sheet larger than the stage has nothing left to swipe to: the drag is the
+ * only way to reach the clipped part of the page. Both axes go native so the
+ * browser pans with momentum instead of the reader guessing the axis; this
+ * rule wins over the two fitted rules above by source order at equal
+ * specificity. Pinch is still owned by the touch handlers.
+ */
+.pdf-stage[data-flow='fixed'][data-pan='both'] {
+  touch-action: pan-x pan-y;
 }
 
 .pdf-stage[data-flow='continuous'] {
@@ -363,6 +383,10 @@
   --min-font-size: 1;
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
+  /* pdf.js v6 setLayerDimensions() sizes the sheet with round(…, var(--scale-round-*));
+     pdf_viewer.css:6373-6374 defines them, this shim must too or width becomes 0. */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
 }
 
 .pdf-reader .textLayer :is(span, br) {
@@ -409,6 +433,55 @@
    page's own offset, so `inset: 0` from `.textLayer` must not win. */
 .pdf-reader .textLayer.pdf-page__text-sheet {
   inset: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Persistent highlights
+   --------------------------------------------------------------------------
+   Stored rects are fractions of the page, so every rerender only has to size
+   this layer's page box. The layer is positioned with z-index 0: above the
+   static canvas and below the text layer's z-index 1. It never receives a
+   pointer event, so selection and page gestures are untouched. `mix-blend-mode`
+   lives on the layer, not the spans, so the whole tint blends with the canvas
+   as one group. Multiply darkens a light sheet; screen lifts a dimmed sheet.
+   -------------------------------------------------------------------------- */
+
+.pdf-highlight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.3;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.pdf-highlight-sheet {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pdf-highlight {
+  position: absolute;
+  display: block;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* A dimmed page is inverted, so the tint must lift instead of darken and the
+   palette needs the brighter variants. This is the PDF analogue of the EPUB
+   annotation tint, keyed to the actual page luminance rather than the room
+   theme: night with dim off is still a white page. */
+.pdf-reader[data-dim='true'] {
+  --hl-accent: #e8c878;
+  --hl-amber: #e0a94a;
+  --hl-teal: #5cc2ba;
+}
+
+.pdf-reader[data-dim='true'] .pdf-highlight-layer {
+  opacity: 0.42;
+  mix-blend-mode: screen;
 }
 
 /* The continuous strip already clips each page; repeating the clip on the

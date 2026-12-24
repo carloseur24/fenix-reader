@@ -66,4 +66,14 @@ export const a11y = {
   'a11y.hideStudyRail': 'Hide study rail',
 
   'a11y.hideStudyRailHint': 'Hide the study rail to widen the book (Alt+B)',
+
+  'a11y.selectionToolbar': 'Selection actions',
+
+  'a11y.selectionQuote': 'Selected passage',
+
+  'a11y.selectionResult': 'Quick result',
+
+  'a11y.closeSelectionPanel': 'Close selection actions',
+
+  'a11y.selectionCopied': 'Selection copied',
 } as const;

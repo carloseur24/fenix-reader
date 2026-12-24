@@ -1,7 +1,7 @@
 /**
  * The skill registry is the agent's only execution vocabulary.
  *
- * Eight skills, one prompt contract, one reply envelope. Every skill must read
+ * Nine skills, one prompt contract, one reply envelope. Every skill must read
  * only its `StepContext`, return the same shape, degrade malformed model output
  * to plain text, and never write storage. Proposal-only notes are checked here
  * at the parser level; the UI owns Save.
@@ -67,7 +67,7 @@ beforeEach(async () => {
 });
 
 describe('skill registry', () => {
-  it('registers exactly the eight planned ids', () => {
+  it('registers exactly the nine planned ids', () => {
     expect([...SKILL_IDS]).toEqual([
       'answer-from-book',
       'explain-passage',
@@ -77,9 +77,10 @@ describe('skill registry', () => {
       'connect-ideas',
       'plan-next',
       'compose-note',
+      'recall-group',
     ]);
-    expect(AGENT_SKILLS).toHaveLength(8);
-    expect(new Set(AGENT_SKILLS.map((skill) => skill.id)).size).toBe(8);
+    expect(AGENT_SKILLS).toHaveLength(9);
+    expect(new Set(AGENT_SKILLS.map((skill) => skill.id)).size).toBe(9);
     expect(AGENT_SKILLS.map((skill) => skill.id)).toEqual([...SKILL_IDS]);
     expect(DEFAULT_SKILL_ID).toBe('answer-from-book');
   });

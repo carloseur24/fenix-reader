@@ -93,6 +93,26 @@ export const chat = {
 
   'chat.copyFailed': 'Copy failed',
 
+  'chat.readAloud': 'Read aloud',
+
+  'chat.readAloudPause': 'Pause',
+
+  'chat.readAloudStop': 'Stop',
+
+  'chat.readAloudAria': 'Read aloud: {label}',
+
+  'chat.readAloudPauseAria': 'Pause read aloud: {label}',
+
+  'chat.readAloudStopAria': 'Stop read aloud: {label}',
+
+  'chat.voiceLanguage': 'Voice: {language}',
+
+  'chat.dictationStart': 'Dictate message',
+
+  'chat.dictationStop': 'Stop dictation',
+
+  'chat.dictationListening': 'Listening…',
+
   'chat.regenerate': 'Regenerate',
 
   'chat.regenerateAria': 'Regenerate this reply',

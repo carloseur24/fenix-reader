@@ -3,21 +3,28 @@
  *
  * One task is one goal the reader stated. The planner turns it into one to six
  * steps; each step runs one skill with a fresh, distilled context. Only
- * `summary` crosses a step boundary: `answer`, `citations` and `proposedNotes`
+ * `summary` crosses a step boundary; `answer`, `citations` and `proposedNotes`
  * belong to the step that produced them and are never replayed into a later
- * prompt.
+ * prompt. The task's selected passage is the one explicit exception: it is
+ * re-bounded and re-supplied to each step as evidence.
  *
- * This file imports nothing. `db/schema.ts` imports `AgentTask` from here, so a
- * reverse import would create a schema → store → schema cycle.
+ * The only import is the frozen `SelectionQuote` type: it is erased at build
+ * time and `contracts` imports nothing, so `db/schema.ts` importing `AgentTask`
+ * from here cannot create a runtime cycle.
  *
  * No browser API at module scope.
  */
+
+import type { SelectionQuote } from '../contracts';
 
 /** The most steps a plan may contain. The planner enforces it; the runner too. */
 export const MAX_STEPS = 6;
 
 /** Planner call plus step calls. A retry spends the same budget. */
 export const MAX_CALLS = 8;
+
+/** The most note groups one goal may mention with `@slug`. */
+export const MAX_TASK_GROUPS = 3;
 
 export type AgentTaskStatus =
   | 'planning'
@@ -92,6 +99,18 @@ export interface AgentTask {
   goal: string;
   /** Artifact ids (`bm_…` / `note_…`) selected for the whole task. */
   refs: string[];
+  /**
+   * Note groups the goal mentioned with `@slug`, resolved against the book
+   * when the task was created. At most `MAX_TASK_GROUPS`; unknown slugs are
+   * ignored here and only surface as a muted chip in the composer.
+   */
+  groupIds?: string[];
+  /**
+   * The passage the reader had selected when they asked, if any. It is copied
+   * out of the transient reader store at `start` and crosses step boundaries
+   * only through this explicit field.
+   */
+  selection?: SelectionQuote;
   status: AgentTaskStatus;
   steps: AgentStep[];
   /** LLM calls spent so far, planner included. */
@@ -120,6 +139,44 @@ export interface PriorStepSummary {
 }
 
 /**
+ * The selected passage as one step may see it: bounded, one explicit field,
+ * and never sourced from the chat transcript. `label` is a chapter/page hint,
+ * not an anchor to resolve.
+ */
+export interface StepSelection {
+  text: string;
+  context?: string;
+  label?: string;
+}
+
+/**
+ * One note inside a mentioned group, reduced to the three fields recall
+ * needs. Never the full note body: a group can hold an unlimited number of
+ * notes, and only a bounded digest crosses a step boundary.
+ */
+export interface StepGroupNote {
+  /** The vocabulary word, or the leading text of an ordinary note. */
+  word: string;
+  /** The gloss, when the note was captured by the vocabulary flow. */
+  translation?: string;
+  /** The exact sentence from the book, when the note kept one. */
+  quote?: string;
+}
+
+/** One note group the reader mentioned, already bounded for this step. */
+export interface StepGroup {
+  id: string;
+  /** Display name, sanitized as untrusted text and flattened to one line. */
+  name: string;
+  /** Stable `@slug` handle used by the goal. */
+  slug: string;
+  /** Total notes in the group, even when only a few fit the digest. */
+  noteCount: number;
+  /** The notes that fit the per-step group budget. */
+  notes: StepGroupNote[];
+}
+
+/**
  * A fresh, budgeted context for exactly one step. Built from the task, the
  * selected marks and the book; never from the raw chat transcript.
  */
@@ -132,6 +189,8 @@ export interface StepContext {
   step: { id: string; skill: string; input: string };
   skill: SkillBrief;
   book: { title: string; author: string; kind: 'epub' | 'pdf' };
+  /** The selected passage, bounded; evidence for this step only. */
+  selection?: StepSelection;
   refs: {
     selected: string[];
     /** Selected refs that no longer resolve; omitted from `digest`. */
@@ -139,6 +198,8 @@ export interface StepContext {
     /** The selected-marks block, or '' when nothing resolved. */
     digest: string;
   };
+  /** Mentioned note groups, bounded; absent when the goal named none. */
+  groups?: StepGroup[];
   prior: PriorStepSummary[];
   /** Retrieval output (outline, current chapter, BM25 passages), already trimmed. */
   passages: string;

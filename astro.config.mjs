@@ -9,6 +9,7 @@ import { AstroPWAIntegration } from '@vite-pwa/astro';
 // One dotfile policy for the hardened preview and `astro dev`: `.well-known`
 // stays reachable for ACME, everything else hidden is refused.
 import { hasHiddenSegment } from './scripts/preview.mjs';
+import { shareTargetHandler } from './src/lib/android/share-target-sw.js';
 
 const REPO_ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -43,6 +44,12 @@ function rewriteReaderShell(req) {
  * scripts/preview.mjs. The dev policy only adds the HMR websocket to
  * `connect-src`; `'unsafe-eval'` is never allowed. `base-uri 'self'` and the
  * blob: style/font sources are required by the sandboxed EPUB rendition.
+ *
+ * Hosted AI calls `/api/ai` on this origin, so `'self'` covers the gateway and
+ * no gateway host belongs in `connect-src`. The broad `https:` source exists
+ * only for BYOK direct provider calls, whose base URL the reader chooses. If
+ * Plan 9 adds Supabase, append its exact project origin; never replace this
+ * with a wider scheme and never add script origins to `script-src`.
  */
 function contentSecurityPolicy({ dev = false } = {}) {
   const connect = [
@@ -77,7 +84,7 @@ function securityHeaders({ dev = false } = {}) {
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=()',
+    'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(self)',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-origin',
   };
@@ -239,6 +246,12 @@ function walk(root, predicate = () => true) {
  *   - A fixture copied from `public/` and any debug script must not ship.
  *   - Fail the production build if an e2e global, a source map, a dotenv file
  *     or the repository's absolute path survives into `dist/`.
+ *   - Read the configured server-only `AI_API_KEY` (a sentinel when Phase 5
+ *     builds an assertion fixture) and fail if its exact value appears in any
+ *     shipped file. The scan covers the whole `dist/` tree, not only the
+ *     JavaScript that the e2e-hook check reads. A key shorter than 8 bytes is
+ *     skipped because it would produce meaningless substring matches; real
+ *     provider keys are much longer. The value is never logged.
  */
 function buildHygiene({ dir, logger }) {
   const root = fileURLToPath(dir);
@@ -283,14 +296,25 @@ function buildHygiene({ dir, logger }) {
     }
   }
 
+  // A configured key is a server secret. Phase 5 may pass a sentinel here to
+  // assert the gate; both paths compare the exact value, never a pattern.
+  const configuredKey = (process.env.AI_API_KEY ?? '').trim();
+  const secret = configuredKey.length >= 8 ? Buffer.from(configuredKey, 'utf8') : null;
+
   const shipped = walk(root);
   const problems = [];
   for (const file of shipped) {
     const relative = path.relative(root, file);
     if (file.endsWith('.map')) problems.push(`source map: ${relative}`);
     if (/^\.env(\.|$)/.test(path.basename(file))) problems.push(`dotenv: ${relative}`);
+
+    const bytes = readFileSync(file);
+    if (secret && bytes.includes(secret)) {
+      problems.push(`AI_API_KEY value in shipped file: ${relative}`);
+    }
+
     if (!/\.(?:js|mjs|html)$/.test(file)) continue;
-    const source = readFileSync(file, 'utf8');
+    const source = bytes.toString('utf8');
     // The PUBLIC_E2E=true artifact is the only build allowed to contain the
     // Playwright hooks; production must not even carry the strings.
     if (!isE2e) {
@@ -304,6 +328,9 @@ function buildHygiene({ dir, logger }) {
 
   if (problems.length > 0) {
     throw new Error(`build hygiene failed:\n  - ${problems.join('\n  - ')}`);
+  }
+  if (secret) {
+    logger.info('build hygiene: AI_API_KEY value is not present in dist/');
   }
   logger.info(
     `build hygiene: removed ${removed} orphan artifact(s); production bundle is clean`,
@@ -417,10 +444,60 @@ export default defineConfig({
         // also why the experimental CACHE_URLS directory handler is not
         // needed: the plugin already rewrites the HTML entry.
         navigateFallback: '/read/offline',
+        // Only reader URLs may be answered with the reader shell. Without an
+        // allowlist the NavigationRoute also catches `/` and `/library`
+        // (including the share redirect's GET), replacing the shelf with the
+        // wrong page. Those pages are in the precache and are served by the
+        // precache route instead.
+        navigateFallbackAllowlist: [/^\/read\//],
         // Keep dynamic endpoints out of the SPA fallback. Add future
         // `/api/*`-shaped routes here before they ship.
         navigateFallbackDenylist: [/^\/api\//],
+        // `/api/*` is functional traffic, never a cacheable shell. A GET
+        // navigation there must not be answered with the cached app, and the
+        // explicit NetworkOnly routes (including POST /api/ai) keep fetch/XHR
+        // responses out of every Workbox cache. Offline, the request therefore
+        // rejects and the Ask/Selection UI shows one sentence; the precached
+        // reader shell and IndexedDB books stay usable.
+        runtimeCaching: [
+          {
+            urlPattern: /\/api\//,
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /\/api\//,
+            handler: 'NetworkOnly',
+            method: 'POST',
+          },
+          {
+            // Android TWA Web Share Target. Chrome posts the shared files
+            // here; the handler stores them in Cache Storage and answers with
+            // a 303 to /library, where an explicit import prompt waits. A
+            // function handler is serialized into the generated worker by
+            // @vite-pwa/workbox-build, so `share-target-sw.js` must stay
+            // self-contained.
+            urlPattern: /\/share-target$/,
+            handler: shareTargetHandler,
+            method: 'POST',
+          },
+        ],
         cleanupOutdatedCaches: true,
+        // The share redirect lands on `/library?shared=…`; the page reads the
+        // query from the address bar, not from the cached response. Ignoring
+        // the hand-off parameters lets the precached shelf answer that
+        // navigation offline instead of missing the exact URL. `app` is the
+        // TWA policy marker on every launcher start; `upgrade` is the inert
+        // intent the TWA guard turns into a billing notice. None of them may
+        // defeat the offline shelf.
+        ignoreURLParametersMatching: [
+          /^utm_/,
+          /^fbclid$/,
+          /^app$/,
+          /^shared$/,
+          /^share_error$/,
+          /^share_skipped$/,
+          /^upgrade$/,
+        ],
         // No skipWaiting: an update waits for the "Update now" banner. Claiming
         // clients is separate from activation: it lets the *already active*
         // worker (first install, or an update the reader accepted) control the

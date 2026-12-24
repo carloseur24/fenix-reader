@@ -88,8 +88,8 @@ test('a mocked agent answer renders with citation chips and no old chat chrome',
         JSON.stringify({
           summary: 'The loop is the unit of learning.',
           answer:
-            'The loop is the unit of learning. [ch 2 · §A Theory of Attention] Start with one paragraph.',
-          citations: [{ chapter: 2, label: 'A Theory of Attention' }],
+            'The loop is the unit of learning. [ch 4 · §A Theory of Attention] Start with one paragraph.',
+          citations: [{ chapter: 4, label: 'A Theory of Attention' }],
           proposedNotes: [],
         }),
       ),
@@ -118,7 +118,9 @@ test('a mocked agent answer renders with citation chips and no old chat chrome',
   const visible = await final.innerText();
   expect(visible).not.toContain('[ch');
   expect(visible).not.toContain('§A Theory');
-  await expect(final.locator('.ask-cite')).toHaveText('2 · A Theory of Attention');
+  // The fixture outline numbers every nav entry in reading order: chapter 1
+  // is "The Quiet Room", so "A Theory of Attention" is entry 4.
+  await expect(final.locator('.study-cite')).toHaveText('ch 4 · A Theory of Attention');
 
   // The old Ask internals are gone: no mode bar, no artifacts panel, no notes
   // list and no duplicate chat bubble for the task's own answer.

@@ -15,6 +15,7 @@
   "packageManager": "pnpm@10.33.2",
   "scripts": {
     "dev": "astro dev",
+    "dev:netlify": "node scripts/dev-netlify.mjs",
     "dev:phone": "node -e \"const {spawn}=require('node:child_process');const arg=process.argv[1];const host=(!arg||arg==='--')?'0.0.0.0':arg;const loopback=host==='127.0.0.1'||host==='localhost'||host==='::1';if(host==='0.0.0.0'){console.warn('WARNING: binding 0.0.0.0 exposes the dev server to every device on the LAN. server.fs.deny still blocks package.json, the lockfile, plans, docs, tests, proxy, .env and .git, but this is not a hardened origin. Prefer pnpm dev:phone -- <LAN-IP> or an HTTPS tunnel; see README.')}else if(!loopback){console.warn('WARNING: a LAN dev server can serve source, plans and tests. Prefer an HTTPS tunnel; see README.')}const child=spawn('astro',['dev','--host',host,'--port','4321'],{stdio:'inherit'});child.on('exit',(code)=>process.exit(code??1));\"",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && astro build",
@@ -24,7 +25,10 @@
     "test": "vitest run",
     "test:security": "vitest run tests/security",
     "test:e2e": "PUBLIC_E2E=true playwright test",
-    "test:e2e:security": "playwright test tests/e2e/security-platform.spec.ts"
+    "test:e2e:security": "playwright test tests/e2e/security-platform.spec.ts",
+    "db:status": "node scripts/db-migrate.mjs status",
+    "db:backup": "node scripts/db-migrate.mjs backup",
+    "db:migrate": "node scripts/db-migrate.mjs apply"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
@@ -35,10 +39,14 @@
     "@fontsource-variable/source-serif-4": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@mozilla/readability": "^0.6.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@vite-pwa/astro": "^2.0.5",
     "astro": "^7.4.14",
     "epubjs": "^0.3.93",
     "idb": "^8.0.4",
+    "jszip": "^3.10.2",
+    "markdown-it": "^15.0.3",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -56,6 +64,9 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "@xmldom/xmldom": "^0.8.15"
+    "@xmldom/xmldom": "^0.8.15",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.2"
   }
 }
