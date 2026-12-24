@@ -1,0 +1,27 @@
+/* ==========================================================================
+   TWA Play-policy guard
+   --------------------------------------------------------------------------
+   The Android app must not show a purchase surface, a pricing CTA or an
+   external checkout link until a written Play policy review exists. The
+   AppShell inline script sets `html[data-twa="true"]` before paint; these
+   rules are inert in a normal browser.
+
+   `[data-upgrade]`       paid plan CTAs on the landing page.
+   `[data-usage-cta]`     the usage meter's Pro link (it targets
+                          /library?upgrade=llama).
+   `[data-manage-subscription]` future customer-portal entry.
+   `.auth-menu__item--pending` the current disabled "Manage subscription"
+                          placeholder in PlanBadge. It is hidden by class
+                          because the Accounts components are out of scope for
+                          this guard; the component stays untouched.
+
+   Hiding is the neutralisation: an anchor with display:none cannot be focused,
+   clicked or discovered by assistive technology.
+   ========================================================================== */
+
+html[data-twa='true'] [data-upgrade],
+html[data-twa='true'] [data-usage-cta],
+html[data-twa='true'] [data-manage-subscription],
+html[data-twa='true'] .auth-menu__item--pending {
+  display: none !important;
+}
