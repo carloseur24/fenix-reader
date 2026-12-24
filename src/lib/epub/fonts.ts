@@ -433,8 +433,10 @@ export interface ReaderPalette {
   inkSoft: string;
   rule: string;
   accent: string;
-  /** Accent hue dark/light enough to read as text (gold `--accent` is ~2:1). */
+  /** Accent hue for text (gold `--accent` is ~2:1 on paper). */
   accentText: string;
+  /** Ink that clears AA on an accent-coloured surface (the karaoke word). */
+  accentInk: string;
   /** Drives the highlight blend mode inside the iframe. */
   scheme: 'light' | 'dark';
 }
@@ -446,6 +448,7 @@ const FALLBACK_PALETTE: ReaderPalette = {
   rule: 'rgba(42, 38, 32, 0.16)',
   accent: '#D9B15F',
   accentText: '#7A5C16',
+  accentInk: '#071836',
   scheme: 'light',
 };
 
@@ -465,6 +468,7 @@ export function readReaderPalette(): ReaderPalette {
       rule: read('--rule', FALLBACK_PALETTE.rule),
       accent: read('--accent', FALLBACK_PALETTE.accent),
       accentText: read('--accent-text', FALLBACK_PALETTE.accentText),
+      accentInk: read('--accent-ink', FALLBACK_PALETTE.accentInk),
       scheme: document.documentElement.dataset.theme === 'night' ? 'dark' : 'light',
     };
   } catch {
@@ -557,7 +561,255 @@ export function applyReaderPalette(contents: EpubContents, palette: ReaderPalett
        on paper; screen keeps light ink readable on night paper. The parent
        reader.css carries the same rule for any non-iframe use. */
     .rr-hl { mix-blend-mode: ${palette.scheme === 'dark' ? 'screen' : 'multiply'}; }
+    /* Transient karaoke word from the Listen caption. Gold + accent-ink keeps
+       the word readable on every theme; the mark sits on the band's inverse
+       surface, not on the page. */
+    .rr-tts-word {
+      background-color: ${palette.accent} !important;
+      color: ${palette.accentInk} !important;
+      border-radius: 2px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      transition: background-color 120ms ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rr-tts-word { transition: none !important; }
+    }
   `;
+}
+
+/* ------------------------------------------------------------------ */
+/* Transient speech highlight (Listen caption)                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The caption's word/sentence range, structurally. It intentionally mirrors
+ * `SpeechBoundary` instead of importing the TTS module: this file only needs
+ * four fields and must stay usable from the reader alone.
+ */
+export interface SpeechHighlightRange {
+  sentence: string;
+  charIndex: number;
+  charLength: number;
+  word: string;
+}
+
+const TTS_HIGHLIGHT_SELECTOR = '[data-rr-tts-word]';
+const TTS_HIGHLIGHT_CLASS = 'rr-tts-word';
+const TTS_SKIP_SELECTOR = 'script, style, noscript';
+/** Same block vocabulary `elementText` separates in `getChapterText`. */
+const TTS_BLOCK_SELECTOR =
+  'p, div, li, blockquote, h1, h2, h3, h4, h5, h6, tr, td, th, section, article, ' +
+  'header, footer, figcaption, dd, dt, pre';
+
+interface HighlightPoint {
+  node: Text;
+  offset: number;
+}
+
+function isIgnoredChar(char: string): boolean {
+  return char === '\u00ad' || /[\u200b-\u200d\u2060\ufeff]/.test(char);
+}
+
+function blockOf(element: Element | null, fallback: Element): Element {
+  if (!element) return fallback;
+  try {
+    return element.closest(TTS_BLOCK_SELECTOR) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Flatten the rendered section into the same reading order `getChapterText`
+ * uses: whitespace collapsed, block boundaries separated by one space, soft
+ * hyphens and zero-width marks dropped. Every output character remembers the
+ * text node and offset it came from, so a match can be painted.
+ */
+function buildHighlightIndex(
+  doc: Document,
+): { text: string; points: HighlightPoint[] } | null {
+  const body = doc.body;
+  if (!body || typeof doc.createTreeWalker !== 'function') return null;
+
+  const walker = doc.createTreeWalker(body, 4); // NodeFilter.SHOW_TEXT
+  const points: HighlightPoint[] = [];
+  let text = '';
+  let lastBlock: Element = body;
+
+  const append = (char: string, node: Text, offset: number): void => {
+    text += char;
+    points.push({ node, offset });
+  };
+
+  let current = walker.nextNode();
+  while (current) {
+    const node = current as Text;
+    const parent = node.parentElement;
+    const value = node.data;
+    current = walker.nextNode();
+
+    if (!parent || !value) continue;
+    try {
+      if (parent.closest(TTS_SKIP_SELECTOR)) continue;
+    } catch {
+      continue;
+    }
+
+    const block = blockOf(parent, body);
+    if (text.length > 0 && block !== lastBlock && !text.endsWith(' ')) {
+      // `elementText` inserts a space after every block element; reproduce it
+      // so `<p>one</p><p>two</p>` matches "one two", not "onetwo".
+      append(' ', node, 0);
+    }
+    lastBlock = block;
+
+    const previous = node.previousSibling;
+    if (
+      !text.endsWith(' ') &&
+      previous &&
+      previous.nodeType === 1 &&
+      (previous as Element).localName === 'br'
+    ) {
+      append(' ', node, 0);
+    }
+
+    for (let offset = 0; offset < value.length; offset += 1) {
+      const char = value[offset];
+      if (isIgnoredChar(char)) continue;
+      if (/\s/.test(char)) {
+        if (text.length > 0 && !text.endsWith(' ')) append(' ', node, offset);
+        continue;
+      }
+      append(char, node, offset);
+    }
+  }
+
+  while (text.endsWith(' ')) {
+    text = text.slice(0, -1);
+    points.pop();
+  }
+
+  return text && points.length === text.length ? { text, points } : null;
+}
+
+/** Split one text node and wrap the selected slice in the transient span. */
+function wrapHighlightSlice(doc: Document, node: Text, from: number, to: number): boolean {
+  const parent = node.parentNode;
+  const data = node.data;
+  if (!parent || from < 0 || to > data.length || to <= from) return false;
+
+  const picked = data.slice(from, to);
+  if (!picked.trim()) return false;
+
+  const span = doc.createElement('span');
+  span.className = TTS_HIGHLIGHT_CLASS;
+  span.setAttribute('data-rr-tts-word', '');
+  span.textContent = picked;
+
+  const tail = data.slice(to);
+  node.data = data.slice(0, from);
+  parent.insertBefore(span, node.nextSibling);
+  if (tail) parent.insertBefore(doc.createTextNode(tail), span.nextSibling);
+  return true;
+}
+
+/** Remove the transient mark, restoring the original text nodes. */
+export function clearSpeechHighlight(doc: Document | null | undefined): void {
+  if (!doc) return;
+  try {
+    for (const span of Array.from(doc.querySelectorAll(TTS_HIGHLIGHT_SELECTOR))) {
+      const parent = span.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(doc.createTextNode(span.textContent ?? ''), span);
+      parent.normalize();
+    }
+  } catch {
+    // A detached iframe or a document being replaced has nothing to clean.
+  }
+}
+
+/**
+ * Best-effort in-text karaoke mark for the current section.
+ *
+ * The sentence is searched first, then the word inside it, then the whole
+ * sentence. The mark is only painted when the matched range lives in a single
+ * text node: a word broken by inline markup (`<em>`, a link) is a silent
+ * fallback to the caption band, exactly like a missing section or a detached
+ * window. Never throws, never persists and never touches the note bridge.
+ *
+ * Returns true when a mark was painted.
+ */
+export function paintSpeechHighlight(
+  doc: Document | null | undefined,
+  boundary: SpeechHighlightRange | null | undefined,
+): boolean {
+  if (!doc || !boundary) return false;
+
+  try {
+    // Do not fight a live selection: the reader may be selecting while the
+    // voice keeps reading. Keep any existing mark as-is (removing the span
+    // could collapse the selection) and let the band carry the sentence.
+    const selection = doc.getSelection?.() ?? null;
+    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) return false;
+
+    clearSpeechHighlight(doc);
+
+    const sentence = typeof boundary.sentence === 'string' ? boundary.sentence.trim() : '';
+    const word = typeof boundary.word === 'string' ? boundary.word.trim() : '';
+    if (!sentence && !word) return false;
+
+    const index = buildHighlightIndex(doc);
+    if (!index) return false;
+
+    const sentenceAt = sentence ? index.text.indexOf(sentence) : -1;
+    let start = -1;
+    let length = 0;
+
+    if (sentenceAt >= 0 && word) {
+      const charIndex = Number.isFinite(boundary.charIndex)
+        ? Math.max(0, Math.floor(boundary.charIndex))
+        : -1;
+      const charLength = Number.isFinite(boundary.charLength)
+        ? Math.max(0, Math.floor(boundary.charLength))
+        : 0;
+      if (charIndex >= 0 && charLength > 0 && charIndex + charLength <= sentence.length) {
+        start = sentenceAt + charIndex;
+        length = charLength;
+      } else {
+        const within = sentence.indexOf(word);
+        if (within >= 0) {
+          start = sentenceAt + within;
+          length = word.length;
+        }
+      }
+    }
+
+    if (start < 0 && word) {
+      const wordAt = index.text.indexOf(word);
+      if (wordAt >= 0) {
+        start = wordAt;
+        length = word.length;
+      }
+    }
+
+    if (start < 0 && sentenceAt >= 0) {
+      start = sentenceAt;
+      length = sentence.length;
+    }
+
+    if (start < 0 || length <= 0 || start + length > index.text.length) return false;
+
+    const first = index.points[start];
+    const last = index.points[start + length - 1];
+    if (!first || !last || first.node !== last.node) return false;
+
+    const from = Math.min(first.offset, last.offset);
+    const to = Math.max(first.offset, last.offset) + 1;
+    return wrapHighlightSlice(doc, first.node, from, to);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -598,7 +850,81 @@ export function appearanceCss(appearance: Appearance): string {
       text-align: ${align} !important;
     }
     img, video { max-width: 100% !important; height: auto !important; }
-    a { color: inherit; }
+    a { color: inherit; overflow-wrap: anywhere; }
+
+    /* Markdown vocabulary. The generated Markdown EPUB carries its own
+       OEBPS/style.css and inline-styles the inline-code pill and task items,
+       but the reader drops book stylesheets before paint (see
+       sanitizeEpubDocument), so fenced code, tables and quotes need reader
+       rules. Everything below is relative to the appearance font size and uses
+       neutral alpha tints, which keeps paper/sepia/night contrast intact and
+       leaves the appearance panel in charge of type size, family and line
+       height. */
+    pre, code, kbd, samp {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas,
+        "Liberation Mono", monospace !important;
+      font-variant-ligatures: none;
+    }
+    /* The pill itself is inline-styled by the Markdown core; the size stays
+       relative so the appearance panel still scales it. */
+    code, kbd, samp {
+      font-size: 0.88em !important;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+    pre {
+      box-sizing: border-box;
+      max-width: 100% !important;
+      margin: 1em 0 !important;
+      padding: 0.75em 0.85em !important;
+      border: 1px solid rgba(128, 128, 128, 0.32);
+      border-radius: 4px;
+      background: rgba(128, 128, 128, 0.12);
+      font-size: 0.9em !important;
+      line-height: 1.45 !important;
+      text-align: left !important;
+      /* Scroll a long code line inside the block instead of widening the
+         page. The pre is the scroll container, so horizontal touch panning
+         starts here even though the reader shell gives body pan-y. */
+      white-space: pre !important;
+      overflow-x: auto !important;
+      overflow-wrap: normal !important;
+      word-break: normal !important;
+      touch-action: pan-x pan-y;
+      -webkit-overflow-scrolling: touch;
+    }
+    pre code, pre kbd, pre samp {
+      display: inline;
+      padding: 0 !important;
+      border: 0 !important;
+      background: none !important;
+      font-size: 1em !important;
+      white-space: inherit !important;
+      overflow-wrap: normal !important;
+      word-break: normal !important;
+    }
+    table {
+      box-sizing: border-box;
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 1em 0 !important;
+      border-collapse: collapse;
+      font-size: 0.94em !important;
+    }
+    th, td {
+      padding: 0.35em 0.5em !important;
+      border: 1px solid rgba(128, 128, 128, 0.4) !important;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    th { font-weight: 600 !important; }
+    blockquote {
+      margin: 1em 0 !important;
+      padding-left: 0.9em !important;
+      /* Width/style only: applyReaderPalette owns the rule colour so the
+         three themes stay in control of the quote's contrast. */
+      border-left: 3px solid;
+    }
   `;
 }
 
