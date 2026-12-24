@@ -1,12 +1,5 @@
 ---
-import AppShell from '../layouts/AppShell.astro';
-import Library from '../components/library/Library.tsx';
-import PreferencesButton from '../components/preferences/PreferencesButton.tsx';
+import LandingPage from '../components/landing/LandingPage.astro';
 ---
 
-<AppShell titleKey="meta.shelfTitle" section="Shelf">
-  <Fragment slot="head">
-    <PreferencesButton client:only="react" />
-  </Fragment>
-  <Library client:only="react" />
-</AppShell>
+<LandingPage locale="en" />
