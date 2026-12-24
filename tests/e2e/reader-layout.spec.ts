@@ -181,6 +181,90 @@ test.describe('layout settings on a phone', () => {
     await swipe(page, '.pdf-stage', 'vertical', '.pdf-page');
     await expect(page.locator('.pdf-bar__page')).not.toHaveText(beforeSwipe);
   });
+
+  test('PDF: a zoomed sheet pans instead of turning the page', async ({ page }) => {
+    const imported = await importViaHook(page, PDF);
+    const bookId = String(imported.id);
+    await page.goto(`/read/${bookId}?e2e=1`);
+    await expect(page.locator('canvas.pdf-page__canvas')).toHaveAttribute(
+      'aria-label',
+      'Page 1 of 40',
+      { timeout: 30_000 },
+    );
+
+    const stage = page.locator('.pdf-stage');
+    // At the fitted default the sheet does not overflow, so the reader keeps
+    // the horizontal axis for the swipe (`pan-y`); `pinch-zoom` would magnify
+    // the whole shell instead of re-rasterising the sheet.
+    await expect(stage).not.toHaveAttribute('data-pan', 'both');
+    const fittedTouchAction = await stage.evaluate(
+      (element) => getComputedStyle(element).touchAction,
+    );
+    expect(fittedTouchAction).toContain('pan-y');
+    expect(fittedTouchAction).not.toContain('pinch-zoom');
+
+    const overflow = () =>
+      stage.evaluate((element) => element.scrollWidth - element.clientWidth);
+    const scrollWidth = () => stage.evaluate((element) => element.scrollWidth);
+
+    // Ctrl+= is the reader's own zoom ladder, the keyboard twin of the bar's
+    // + button. Press it until the rendered canvas is genuinely wider than the
+    // stage, polling each re-render instead of sleeping a fixed time.
+    for (let step = 0; step < 4 && (await overflow()) <= 1; step += 1) {
+      const before = await scrollWidth();
+      await page.keyboard.press('Control+=');
+      await expect.poll(scrollWidth, { timeout: 10_000 }).toBeGreaterThan(before);
+    }
+    expect(await overflow()).toBeGreaterThan(1);
+    // Horizontal overflow promotes the stage to native two-axis panning: the
+    // render effect marks it with `data-pan="both"` and CSS hands both axes to
+    // the browser.
+    await expect(stage).toHaveAttribute('data-pan', 'both');
+    const panTouchAction = await stage.evaluate(
+      (element) => getComputedStyle(element).touchAction,
+    );
+    expect(panTouchAction).toContain('pan-x');
+    expect(panTouchAction).toContain('pan-y');
+    // A zoom reset parks the sheet in the middle of its overflow, which proves
+    // the new canvas size has landed before the drag starts.
+    await expect
+      .poll(() => stage.evaluate((element) => element.scrollLeft), { timeout: 10_000 })
+      .toBeGreaterThan(0);
+
+    // The re-render briefly empties the subtitle, so wait for the settled
+    // label before using it as the "page unchanged" baseline.
+    await expect(page.locator('.pdf-bar__page')).toHaveText('Page 1 of 40');
+    const label = 'Page 1 of 40';
+    const startLeft = await stage.evaluate((element) => element.scrollLeft);
+    await swipe(page, '.pdf-stage', 'horizontal');
+    // The clipped sheet scrolls natively under the finger and the page never
+    // changes.
+    await expect
+      .poll(() => stage.evaluate((element) => element.scrollLeft), { timeout: 10_000 })
+      .toBeGreaterThan(startLeft);
+    await expect(page.locator('.pdf-bar__page')).toHaveText(label);
+
+    // Fit-page can leave the sheet wider than the stage while it still fits
+    // vertically, so earn a vertical overflow before expecting a scroll.
+    const overflowY = () =>
+      stage.evaluate((element) => element.scrollHeight - element.clientHeight);
+    const scrollHeight = () => stage.evaluate((element) => element.scrollHeight);
+    for (let step = 0; step < 4 && (await overflowY()) <= 1; step += 1) {
+      const before = await scrollHeight();
+      await page.keyboard.press('Control+=');
+      await expect.poll(scrollHeight, { timeout: 10_000 }).toBeGreaterThan(before);
+    }
+    expect(await overflowY()).toBeGreaterThan(1);
+
+    const startTop = await stage.evaluate((element) => element.scrollTop);
+    await swipe(page, '.pdf-stage', 'vertical');
+    // `pan-x pan-y` keeps vertical scrolling native alongside the horizontal
+    // axis now that the sheet overflows both ways.
+    await expect
+      .poll(() => stage.evaluate((element) => element.scrollTop), { timeout: 10_000 })
+      .toBeGreaterThan(startTop);
+    await expect(page.locator('.pdf-bar__page')).toHaveText(label);
+  });
 });
 
 test.describe('layout settings on desktop', () => {
