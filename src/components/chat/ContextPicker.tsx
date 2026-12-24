@@ -1,24 +1,28 @@
 /**
- * One context sheet with two sections: Notes and Bookmarks.
+ * One context sheet with three sections: Note groups, Notes and Bookmarks.
  *
  * The sheet is deliberately inline, not a fixed overlay: the study shell owns
  * the only scroll region, so opening the picker never creates a second one.
- * Selection is local until Done; the parent owns the actual ref array.
+ * Selection is local until Done; the parent owns the actual ref array and the
+ * goal text. Checking a group appends its `@slug` mention when the sheet
+ * closes; it never sends on its own.
  *
  * Bookmark rows show their linked notes underneath; note rows show their
  * bookmark chips. Nothing displays a raw id.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Bookmark, Note } from '../../lib/contracts';
+import type { Bookmark, Note, NoteGroup } from '../../lib/contracts';
 import {
   MAX_NOTE_BOOKMARKS,
   bookmarksForNote,
   clipText,
+  listGroups,
   loadArtifacts,
   notesForBookmark,
   pageNumber,
   resolveArtifactRefs,
 } from '../../lib/artifacts';
+import { MAX_TASK_GROUPS } from '../../lib/agent';
 import { useT } from '../../i18n';
 import { onArtifactsChanged } from './bridge/events';
 
@@ -28,11 +32,20 @@ interface Props {
   open: boolean;
   bookId: string;
   selected: readonly string[];
-  onDone: (refs: string[]) => void;
+  /** `@slug` mentions already present in the goal. */
+  selectedGroups: readonly string[];
+  onDone: (refs: string[], groups: string[], knownSlugs: string[]) => void;
   onClose: () => void;
 }
 
-export default function ContextPicker({ open, bookId, selected, onDone, onClose }: Props) {
+export default function ContextPicker({
+  open,
+  bookId,
+  selected,
+  selectedGroups,
+  onDone,
+  onClose,
+}: Props) {
   const { t } = useT();
   const titleId = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -43,9 +56,11 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
   const [status, setStatus] = useState<Status>('loading');
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [groups, setGroups] = useState<NoteGroup[]>([]);
   const [draft, setDraft] = useState<string[]>([...selected]);
+  const [draftGroups, setDraftGroups] = useState<string[]>([...selectedGroups]);
 
-  const selectedKey = selected.join('\u0000');
+  const selectedKey = `${selected.join('\u0000')}|${selectedGroups.join('\u0000')}`;
 
   // Snapshot the opener before the sheet steals focus, then restore it when
   // the sheet closes so keyboard and screen-reader users are not dropped at
@@ -76,10 +91,14 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
   const load = useCallback(
     async (live: () => boolean) => {
       try {
-        const rows = await loadArtifacts(bookId);
+        const [rows, groupRows] = await Promise.all([
+          loadArtifacts(bookId),
+          listGroups(bookId).catch((): NoteGroup[] => []),
+        ]);
         if (!live()) return;
         setBookmarks(rows.bookmarks);
         setNotes(rows.notes);
+        setGroups(groupRows);
         setStatus('ready');
       } catch {
         if (live()) setStatus('error');
@@ -92,6 +111,7 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
     if (!open) return undefined;
 
     setDraft([...selected]);
+    setDraftGroups([...selectedGroups]);
     setStatus('loading');
     let cancelled = false;
 
@@ -125,6 +145,20 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
     });
   };
 
+  const toggleGroup = (slug: string) => {
+    setDraftGroups((current) => {
+      if (current.includes(slug)) return current.filter((entry) => entry !== slug);
+      if (current.length >= MAX_TASK_GROUPS) return current;
+      return [...current, slug];
+    });
+  };
+
+  const groupLabel = (group: NoteGroup): string =>
+    group.system ? t('notes.vocabularyGroup') : group.name;
+
+  const groupNoteCount = (group: NoteGroup): number =>
+    notes.filter((note) => note.groupId === group.id).length;
+
   const bookmarkLabel = (bookmark: Bookmark): string => {
     const chapter = bookmark.chapterLabel.trim();
     if (chapter) return chapter;
@@ -137,9 +171,9 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
     clipText(note.body, 90) || clipText(note.quote, 90) || t('ask.refNote');
 
   const countText =
-    draft.length === 1
+    draft.length + draftGroups.length === 1
       ? t('ask.contextCountOne')
-      : t('ask.contextCountMany', { count: draft.length });
+      : t('ask.contextCountMany', { count: draft.length + draftGroups.length });
 
   const missingCount =
     status === 'ready'
@@ -190,6 +224,52 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
 
       {status === 'ready' ? (
         <>
+          <div className="ask-picker__section">
+            <h5 className="ask-picker__section-title">{t('ask.groupsSection')}</h5>
+            {groups.length === 0 ? (
+              <p className="ask-picker__empty">{t('ask.noGroups')}</p>
+            ) : (
+              <ul className="ask-picker__rows">
+                {groups.map((group) => {
+                  const checked = draftGroups.includes(group.slug);
+                  const count = groupNoteCount(group);
+                  return (
+                    <li key={group.id}>
+                      <label
+                        className={`ask-picker__row${checked ? ' is-selected' : ''}`}
+                        data-ask-group={group.slug}
+                        data-ask-group-option={group.slug}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleGroup(group.slug)}
+                        />
+                        <span className="ask-picker__row-main">
+                          <span className="ask-picker__label" dir="auto">
+                            {groupLabel(group)}
+                            <span className="ask-picker__handle"> @{group.slug}</span>
+                          </span>
+                          <span className="ask-picker__meta">
+                            {count === 1
+                              ? t('ask.groupNoteCountOne')
+                              : t('ask.groupNoteCountMany', { count })}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="ask-picker__hint">{t('ask.groupPickerHint')}</p>
+            {draftGroups.length >= MAX_TASK_GROUPS ? (
+              <p className="ask-picker__missing">
+                {t('ask.groupLimitHint', { count: MAX_TASK_GROUPS })}
+              </p>
+            ) : null}
+          </div>
+
           <div className="ask-picker__section">
             <h5 className="ask-picker__section-title">{t('ask.notesSection')}</h5>
             {notes.length === 0 ? (
@@ -297,7 +377,7 @@ export default function ContextPicker({ open, bookId, selected, onDone, onClose 
         <button
           type="button"
           className="ask-btn ask-btn--primary"
-          onClick={() => onDone(draft)}
+          onClick={() => onDone(draft, draftGroups, groups.map((group) => group.slug))}
           disabled={status !== 'ready'}
         >
           {t('ask.pickerDone')}
