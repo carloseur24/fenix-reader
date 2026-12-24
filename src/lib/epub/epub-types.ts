@@ -99,6 +99,13 @@ export interface EpubRendition {
       className?: string,
       styles?: Record<string, string>,
     ): unknown;
+    underline(
+      cfiRange: string,
+      data?: unknown,
+      cb?: unknown,
+      className?: string,
+      styles?: Record<string, string>,
+    ): unknown;
     remove(cfiRange: string, type?: string): void;
   };
   hooks: {
