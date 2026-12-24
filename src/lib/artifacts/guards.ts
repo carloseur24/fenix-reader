@@ -9,6 +9,10 @@
  * No browser API at module scope.
  */
 
+import type { PdfHighlightColor, PdfHighlightRect } from '../contracts';
+import { PDF_HIGHLIGHT_COLORS } from '../contracts';
+import { MAX_HIGHLIGHT_RECTS, normalizeStoredRects } from '../pdf/highlights';
+
 /** A 1-based integer page, or null. */
 export function pageNumber(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return null;
@@ -46,6 +50,104 @@ export function errorMessage(error: unknown, fallback: string): string {
     if (message && message.length <= 180 && !message.includes('\n')) return message;
   }
   return fallback;
+}
+
+/* ------------------------------------------------------------------ */
+/* Highlights                                                          */
+/* ------------------------------------------------------------------ */
+
+/** A highlight never stores more than this many rectangles. */
+export { MAX_HIGHLIGHT_RECTS } from '../pdf/highlights';
+
+/** A highlight's quote is one line and capped at 2,000 characters. */
+export const MAX_HIGHLIGHT_QUOTE = 2_000;
+
+/** A highlight body keeps its paragraphs and is capped at 8,000 characters. */
+export const MAX_HIGHLIGHT_BODY = 8_000;
+
+/** A valid tint, or null for anything else. Accent is the fallback on read. */
+export function highlightColor(value: unknown): PdfHighlightColor | null {
+  return PDF_HIGHLIGHT_COLORS.includes(value as PdfHighlightColor)
+    ? (value as PdfHighlightColor)
+    : null;
+}
+
+/** Cut to an exact character count, ending with one ellipsis when shortened. */
+function clipExact(value: string, limit: number): string {
+  const characters = Array.from(value);
+  if (characters.length <= limit) return value;
+  if (limit <= 1) return '…'.slice(0, Math.max(0, limit));
+  return `${characters.slice(0, limit - 1).join('').trimEnd()}…`;
+}
+
+/**
+ * A highlight's quote: one line, collapsed whitespace, exactly capped at
+ * `MAX_HIGHLIGHT_QUOTE`. Empty or non-string input is ''; the writer rejects
+ * a highlight without a quote.
+ */
+export function highlightQuote(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const collapsed = value.replace(/\s+/gu, ' ').trim();
+  return collapsed ? clipExact(collapsed, MAX_HIGHLIGHT_QUOTE) : '';
+}
+
+/**
+ * A highlight body may be empty (a pure highlight shows its quote instead).
+ * Leading/trailing whitespace and line breaks are kept inside the row; the
+ * outer whitespace is trimmed and the total is capped at `MAX_HIGHLIGHT_BODY`.
+ */
+export function highlightBody(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  return text ? clipExact(text, MAX_HIGHLIGHT_BODY) : '';
+}
+
+/**
+ * Repair a stored rect list. Unknown entries are dropped, values are clamped
+ * to the page, duplicates collapse and the 200-rect cap is enforced. `[]` is
+ * valid: the reader shows the highlight as a Notes-only card.
+ */
+export function highlightRects(value: unknown): PdfHighlightRect[] {
+  return normalizeStoredRects(value, MAX_HIGHLIGHT_RECTS);
+}
+
+/** The fields a highlight must carry; `bookId` stays with the store. */
+export interface HighlightDraftFields {
+  page?: unknown;
+  quote?: unknown;
+  rects?: unknown;
+  color?: unknown;
+  body?: unknown;
+}
+
+export interface NormalizedHighlightDraft {
+  page: number;
+  quote: string;
+  rects: PdfHighlightRect[];
+  color: PdfHighlightColor;
+  body: string;
+}
+
+/**
+ * The one creation rule: a highlight needs a finite positive page, a non-empty
+ * quote and at least one surviving rectangle. An empty body is allowed. Null
+ * means the draft cannot be saved; callers turn that into one sentence.
+ */
+export function normalizeHighlightDraft(
+  input: HighlightDraftFields,
+): NormalizedHighlightDraft | null {
+  const page = pageNumber(input.page);
+  const quote = highlightQuote(input.quote);
+  const rects = highlightRects(input.rects);
+  if (page === null || !quote || rects.length === 0) return null;
+
+  return {
+    page,
+    quote,
+    rects,
+    color: highlightColor(input.color) ?? 'accent',
+    body: highlightBody(input.body),
+  };
 }
 
 /**
