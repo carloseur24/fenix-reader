@@ -6,14 +6,17 @@
  *
  * Citation markers are parsed out before Markdown sees them, the grounded
  * artifact ids become "Grounded in" chips, and every completed assistant
- * message carries "Save as note".
+ * message carries "Save as note". A selection quote renders above the user
+ * goal, and a fast define/translate answer carries a "Fast" badge.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage } from '../../lib/contracts';
+import { formatDuration } from '../../lib/agent';
 import { resolveBookId } from '../../lib/navigation';
 import { loadOutline, type StudyOutline } from '../../lib/study';
 import { artifactTagsFromAnswer } from '../../lib/study/artifacts-context';
 import Markdown from './Markdown';
+import ReadAloudButton from './ReadAloudButton';
 import CitationChips from './study/CitationChips';
 import MessageRefs from './bridge/MessageRefs';
 import SaveAnswerButton from './bridge/SaveAnswerButton';
@@ -61,6 +64,18 @@ export default function MessageBubble({ message }: Props) {
 
   const assistant = message.role === 'assistant';
   const bookId = bookIdFromThread(message.threadId);
+  // Stored rows are untrusted: an old or hand-edited row may carry a malformed
+  // optional field. Render the quote only when it has text, and the badge only
+  // for a known quick kind.
+  const selection = message.selection;
+  const selectionText =
+    selection && typeof selection.text === 'string' ? selection.text.trim() : '';
+  const quick =
+    message.quick &&
+    (message.quick.kind === 'define' || message.quick.kind === 'translate')
+      ? message.quick
+      : null;
+  const quickLatency = quick ? formatDuration(quick.latencyMs) : '';
   const parts = useMemo(() => splitAnswer(message.content), [message.content]);
   // `[N1]`/`[B9]` are model claims, not verified groundings. Show them as
   // low-trust codes; only `message.refs` (reader-forced) gets the grounded UI.
@@ -104,12 +119,42 @@ export default function MessageBubble({ message }: Props) {
   };
 
   return (
-    <article className={`chat-msg ${assistant ? 'chat-msg--assistant' : 'chat-msg--user'}`}>
+    <article
+      className={`chat-msg ${assistant ? 'chat-msg--assistant' : 'chat-msg--user'}`}
+      data-message-id={message.id}
+      data-message-role={message.role}
+      data-quick={quick ? 'true' : undefined}
+      data-quick-kind={quick?.kind}
+    >
       <header className="chat-msg__head">
         <span className="chat-msg__label">{assistant ? t('chat.companion') : t('chat.you')}</span>
+        {quick ? (
+          <span
+            className="ask-chip ask-chip--page chat-fast"
+            title={t('ask.fastTitle')}
+            data-quick-badge="true"
+          >
+            {t('ask.fastBadge')}
+            {quickLatency ? (
+              <span className="chat-fast__time">{quickLatency}</span>
+            ) : null}
+          </span>
+        ) : null}
       </header>
 
       <div className="chat-msg__body">
+        {selectionText ? (
+          <blockquote
+            className="chat-quote"
+            dir="auto"
+            title={selectionText}
+            data-message-selection="true"
+          >
+            <span className="visually-hidden">{t('ask.quoteLabel')}: </span>
+            {selectionText}
+          </blockquote>
+        ) : null}
+
         {assistant ? (
           message.content ? (
             <>
@@ -167,6 +212,14 @@ export default function MessageBubble({ message }: Props) {
                 : t('chat.copy')}
           </span>
         </button>
+
+        {assistant && parts.body.trim() ? (
+          <ReadAloudButton
+            text={parts.body}
+            label={t('chat.companion')}
+            scope="message"
+          />
+        ) : null}
 
         {assistant && parts.body.trim() ? (
           <SaveAnswerButton bookId={bookId} message={message} />
