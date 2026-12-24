@@ -42,7 +42,10 @@ test('after a first load, the shell and the open book render offline', async ({
     // App shell: the reading chrome, not the host's 404 page.
     await expect(page.locator('.pane__head')).toBeVisible();
     await openReaderSettings(page);
-    await expect(page.locator('.rr-epub__title')).toBeVisible({ timeout: 30_000 });
+    // The 390 px viewport is below the 640 px breakpoint where reader.css
+    // deliberately hides the top-bar title, so the contract here is the
+    // hidden title, not a rendered one.
+    await expect(page.locator('.rr-epub__title')).toBeHidden();
     await closeReaderSettings(page);
     await expect(bookFrame(page).locator('body')).not.toBeEmpty({ timeout: 30_000 });
     expect(await bookText(page)).toBe(textOnline);
