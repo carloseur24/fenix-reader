@@ -1,30 +1,29 @@
 /**
- * React binding for `SpeechReader`.
+ * React binding for the shared speech controller.
  *
- * Owns the single reader instance for the mounted ListenPane, subscribes to the
- * browser's asynchronous voice list, and stops speech the moment dictation
- * starts (`rr:dictation-start`) so the app never transcribes its own reading.
+ * The controller is a module singleton, so this hook never constructs an
+ * engine: it subscribes to the controller's snapshot, forwards the transport
+ * actions, and keeps the voice list for the picker. Unmounting the Listen pane
+ * stops the shared queue; the controller itself survives for the next view.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import * as speech from '../../lib/tts/controller';
 import {
   MAX_SPEECH_RATE,
   MIN_SPEECH_RATE,
-  SpeechReader,
   type SpeechSnapshot,
 } from '../../lib/tts/speech';
 import {
   dedupeVoices,
   pickDefaultVoice,
   speechLanguage,
-  speechSupported,
 } from '../../lib/tts/voices';
-
-const EMPTY_SNAPSHOT: SpeechSnapshot = {
-  status: 'idle',
-  sentence: 0,
-  sentenceCount: 0,
-  error: null,
-};
 
 export interface UseSpeechResult {
   supported: boolean;
@@ -42,36 +41,27 @@ export interface UseSpeechResult {
 
 export function useSpeech(): UseSpeechResult {
   // Stable for the life of the pane; the capability does not change at runtime.
-  const [supported] = useState<boolean>(speechSupported);
-  const [snapshot, setSnapshot] = useState<SpeechSnapshot>(EMPTY_SNAPSHOT);
+  const [supported] = useState<boolean>(speech.isSupported);
+  const snapshot = useSyncExternalStore(
+    speech.subscribe,
+    speech.getSnapshot,
+    speech.getServerSnapshot,
+  );
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [rate, setRateState] = useState(1);
-  const [voiceURI, setVoiceURIState] = useState<string | null>(null);
+  // Restore the controller's saved settings when the pane remounts.
+  const [rate, setRateState] = useState(() => speech.getRate());
+  const [voiceURI, setVoiceURIState] = useState<string | null>(
+    () => speech.getVoice()?.voiceURI ?? null,
+  );
 
-  const engineRef = useRef<SpeechReader | null>(null);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
-  const textRef = useRef('');
   const autoVoiceRef = useRef(false);
 
+  // Leaving the view stops the shared queue; never read in the background.
   useEffect(() => {
     if (!supported) return;
-
-    const engine = new SpeechReader({
-      language: speechLanguage(),
-      onUpdate: setSnapshot,
-    });
-    engineRef.current = engine;
-
-    // Re-apply text captured before the engine existed (effect order on mount).
-    if (textRef.current) engine.setText(textRef.current);
-
-    const onDictationStart = () => engine.stop();
-    window.addEventListener('rr:dictation-start', onDictationStart);
-
     return () => {
-      window.removeEventListener('rr:dictation-start', onDictationStart);
-      engine.dispose();
-      engineRef.current = null;
+      speech.stop();
     };
   }, [supported]);
 
@@ -113,31 +103,38 @@ export function useSpeech(): UseSpeechResult {
     };
   }, [supported]);
 
-  // Pick a sensible voice once the list arrives, unless the reader has chosen.
+  // Pick a sensible voice once the list arrives, unless the controller already
+  // holds a choice (a remount keeps the reader's selection).
   useEffect(() => {
-    if (autoVoiceRef.current || voiceURI || voices.length === 0) return;
+    if (autoVoiceRef.current || voices.length === 0) return;
     autoVoiceRef.current = true;
+
+    const existing = speech.getVoice();
+    if (existing) {
+      setVoiceURIState(existing.voiceURI);
+      return;
+    }
+
     const voice = pickDefaultVoice(voices, speechLanguage());
     if (!voice) return;
+    speech.setVoice(voice);
     setVoiceURIState(voice.voiceURI);
-    engineRef.current?.setVoice(voice);
-  }, [voices, voiceURI]);
+  }, [voices]);
 
   const setText = useCallback((text: string) => {
-    textRef.current = text;
-    engineRef.current?.setText(text);
+    speech.setText(text);
   }, []);
 
   const play = useCallback(() => {
-    engineRef.current?.play();
+    speech.play();
   }, []);
 
   const pause = useCallback(() => {
-    engineRef.current?.pause();
+    speech.pause();
   }, []);
 
   const stop = useCallback(() => {
-    engineRef.current?.stop();
+    speech.stop();
   }, []);
 
   const setRate = useCallback((value: number) => {
@@ -146,7 +143,7 @@ export function useSpeech(): UseSpeechResult {
       Math.max(MIN_SPEECH_RATE, Math.round(value * 10) / 10),
     );
     setRateState(next);
-    engineRef.current?.setRate(next);
+    speech.setRate(next);
   }, []);
 
   const setVoice = useCallback((uri: string | null) => {
@@ -154,7 +151,7 @@ export function useSpeech(): UseSpeechResult {
     const voice = uri
       ? (voicesRef.current.find((item) => item.voiceURI === uri) ?? null)
       : null;
-    engineRef.current?.setVoice(voice);
+    speech.setVoice(voice);
   }, []);
 
   return {
