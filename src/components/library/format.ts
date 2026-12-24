@@ -105,3 +105,20 @@ export function progressLabel(percent: number, words?: number): string {
 export function readUrl(bookId: string): string {
   return `/read/${encodeURIComponent(bookId)}`;
 }
+
+/**
+ * The source-domain chip for a web import.
+ *
+ * A missing or malformed provenance URL returns null instead of throwing:
+ * the shelf must still render a book whose row predates the field or whose
+ * URL was written by hand.
+ */
+export function sourceDomain(url?: string): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    return host || null;
+  } catch {
+    return null;
+  }
+}
