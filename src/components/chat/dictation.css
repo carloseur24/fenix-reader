@@ -1,0 +1,203 @@
+/* ==========================================================================
+   Ask composer dictation (Phase 4)
+   --------------------------------------------------------------------------
+   The mic sits in the existing action row, so it is in normal flow and can
+   never cover the textarea or Send. It keeps a 44 px target at every width;
+   the action row wraps on a phone instead of shrinking it. The interim line is
+   a capped preview, not a value: a long sentence scrolls inside two lines so
+   Send stays within thumb reach with the keyboard open.
+   ========================================================================== */
+
+.ask-dictation__mic {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.ask-dictation__mic:hover:not(:disabled) {
+  background: var(--paper-sunk);
+}
+
+.ask-dictation__mic[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ask-dictation__mic[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.ask-dictation__mic:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The recognizer's BCP-47 tag. The browser has no auto-detect, so this is the
+   only way to dictate in a language other than the system one; it writes the
+   same `settings['dictationLang']` the Notes picker uses. */
+.ask-dictation__lang {
+  appearance: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 8.5rem;
+  height: 44px;
+  padding: 0 var(--study-space-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ask-dictation__lang:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ask-dictation__mic:focus-visible,
+.ask-dictation__lang:focus-visible,
+.ask-dictation__dismiss:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+/* The provisional sentence. Two lines, then it scrolls; the committed words
+   are already in the textarea, this is only what the recognizer still doubts. */
+.ask-dictation__live {
+  display: flex;
+  align-items: baseline;
+  gap: var(--study-space-2);
+  min-width: 0;
+  max-height: 2.9em;
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  font-style: italic;
+  line-height: var(--leading-body);
+}
+
+/* A CSS pulse, not a waveform: dictation opens no AudioContext. */
+.ask-dictation__pulse {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ask-dictation-pulse 900ms var(--ease-out) infinite alternate;
+}
+
+.ask-dictation__interim {
+  min-width: 0;
+  max-height: 2.9em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The open microphone before its first word. One line, never grows. */
+.ask-dictation__status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes ask-dictation-pulse {
+  from {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* Terminal recognizer failure: the same one-sentence voice copy the Notes
+   composer uses, with a way to clear it without stopping the draft. */
+.ask-dictation__error {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--study-space-2);
+  margin: 0;
+  padding-left: var(--study-space-2);
+  border-left: 2px solid var(--accent);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta);
+  line-height: var(--leading-body);
+}
+
+.ask-dictation__dismiss {
+  appearance: none;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ask-dictation__notice {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: var(--leading-body);
+}
+
+/* Shown instead of the mic when the browser has no recognizer or the page is
+   not a secure context: one sentence, no dead control. */
+.ask-dictation__note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--study-meta-sm);
+  line-height: var(--leading-body);
+}
+
+@media (max-width: 30rem) {
+  /* Never squeeze three controls into one line at phone width: wrap the row
+     instead. The mic keeps its 44 px target and Send keeps its full label. */
+  .ask-composer__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-dictation__pulse {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .ask-dictation__mic {
+    transition: none;
+  }
+}
