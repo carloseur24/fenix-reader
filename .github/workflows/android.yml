@@ -1,0 +1,112 @@
+# Build the fenixReader Android shell.
+#
+# This workflow is deliberately independent of the web deploy: it does not run
+# `npm run build`, does not deploy Netlify and cannot block a web release.
+#
+# - Manual run: debug APK by default (installable, never uploadable to Play).
+# - `android-v*` tag: unsigned release AAB + APK, with the numeric tag suffix
+#   pinned as versionCode (for example android-v0.1.0-1042 -> 1042). This path
+#   enforces the asset-links fingerprint check, so it fails until
+#   public/.well-known/assetlinks.json contains the Play App Signing
+#   fingerprint. That is intentional; see docs/android/build.md.
+#
+# CI never holds a keystore or a signing password. A human signs the release.
+name: Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build mode
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+  push:
+    tags:
+      - 'android-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build TWA shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.4'
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+          cache-provider: basic
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+
+      - name: Resolve build mode and version code
+        id: mode
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            code="${GITHUB_REF_NAME##*-}"
+            if ! printf '%s' "$code" | grep -Eq '^[0-9]+$'; then
+              echo "::error::tag ${GITHUB_REF_NAME} must end in the numeric versionCode, e.g. android-v0.1.0-1042"
+              exit 1
+            fi
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "version_code=$code" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=${{ github.event.inputs.mode }}" >> "$GITHUB_OUTPUT"
+            echo "version_code=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android shell
+        env:
+          TAG_VERSION_CODE: ${{ steps.mode.outputs.version_code }}
+        run: |
+          if [ -n "$TAG_VERSION_CODE" ]; then
+            node scripts/build-android.mjs --${{ steps.mode.outputs.mode }} --version-code "$TAG_VERSION_CODE"
+          else
+            node scripts/build-android.mjs --${{ steps.mode.outputs.mode }}
+          fi
+
+      - name: Write checksums
+        run: |
+          cd android/artifacts
+          sha256sum * > SHA256SUMS
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fenixreader-${{ steps.mode.outputs.mode }}-${{ github.run_number }}-${{ github.run_attempt }}
+          path: android/artifacts/
+          if-no-files-found: error
+          retention-days: 14
