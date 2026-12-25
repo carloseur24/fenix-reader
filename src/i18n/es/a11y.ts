@@ -17,6 +17,8 @@ export const a11y = {
 
   'a11y.changeCover': 'Cambiar la portada de {title}',
 
+  'a11y.downloadBook': 'Descargar {title}',
+
   'a11y.themeOption': 'Tema {theme}',
 
   'a11y.pageNavigation': 'Navegación por páginas',
