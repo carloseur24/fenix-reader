@@ -54,6 +54,8 @@ interface Props {
   scale?: ReactNode;
   actions?: ReactNode;
   extra?: ReactNode;
+  /** Local MVH habit chip; only the full single-book reader passes it. */
+  mvh?: ReactNode;
   footExtra?: ReactNode;
   onSettings: () => void;
   classes: ReaderBarClasses;
@@ -82,6 +84,7 @@ export default function ReaderBar({
   scale,
   actions,
   extra,
+  mvh,
   footExtra,
   onSettings,
   classes,
@@ -341,6 +344,7 @@ export default function ReaderBar({
             <div className={classes.controls}>{pageNav}</div>
             {footExtra}
           </div>
+          {mvh}
           {translationMenu}
           {settings}
         </div>
@@ -355,6 +359,7 @@ export default function ReaderBar({
         <div className="reader-bar__center">
           {scale}
           <div className={classes.controls}>{pageNav}</div>
+          {mvh}
           {translationMenu}
           {settings}
         </div>
@@ -370,6 +375,7 @@ export default function ReaderBar({
           {heading}
           {scale}
           {actions}
+          {mvh}
           {translationMenu}
           {settings}
         </div>
@@ -388,6 +394,7 @@ export default function ReaderBar({
         </div>
         <div className={classes.controls}>{pageNav}</div>
         <div className="tx-bar-tools">
+          {mvh}
           {translationMenu}
           {settings}
         </div>
