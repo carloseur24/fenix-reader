@@ -94,6 +94,7 @@ import type {
   EpubSection,
 } from '../../lib/epub/epub-types';
 import { loadEpubEngine } from '../../lib/epub/engine';
+import { bookDownloadLabelKey, downloadBookSource } from '../../lib/storage';
 import {
   isContentsShortcut,
   isEditableTarget,
@@ -3146,6 +3147,14 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       ariaLabel={t('reader.readingControls')}
       toc={{ expanded: tocOpen, disabled: status === 'opening', onOpen: openToc }}
       onSettings={openAppearance}
+      download={{
+        label: t(bookDownloadLabelKey(book)),
+        onDownload: () => {
+          void downloadBookSource(book).catch((error: unknown) => {
+            console.warn('[reading-room] Could not download the book.', error);
+          });
+        },
+      }}
       mvh={compact ? undefined : <MvhStatus />}
       scale={<EpubScale bookId={book.id} disabled={status === 'opening'} />}
       classes={{

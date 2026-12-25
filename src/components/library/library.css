@@ -755,6 +755,50 @@
   border-color: var(--accent);
 }
 
+/* Save a copy of the stored file. The wrapper keeps a 44 px touch target; the
+   face matches the cover controls. */
+.lib-card__download {
+  position: absolute;
+  top: 36px;
+  right: 2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.lib-card:hover .lib-card__download,
+.lib-card:focus-within .lib-card__download,
+.lib-card__download:focus-visible {
+  opacity: 1;
+}
+
+.lib-card__download-face {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.lib-card__download:hover .lib-card__download-face {
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
 /* Compare mode: the card's link becomes a selection button. The cover keeps a
    visible numbered mark so the pick order — which one opens as the primary
    pane — is never hidden. */
@@ -861,6 +905,7 @@
 @media (hover: none) {
   .lib-card__remove,
   .lib-card__cover-edit,
+  .lib-card__download,
   .lib-card__compare {
     opacity: 1;
   }
@@ -1300,6 +1345,8 @@
   .lib-card__title,
   .lib-card__remove,
   .lib-card__cover-edit,
+  .lib-card__download,
+  .lib-card__download-face,
   .lib-card__compare,
   .lib-card__compare-face,
   .lib-card__link--select .lib-cover,
