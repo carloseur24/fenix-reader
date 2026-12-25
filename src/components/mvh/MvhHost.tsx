@@ -6,7 +6,7 @@
  * a window event so a reader island can trigger the toast without sharing a
  * React root with the host.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { useMvh } from '../../lib/mvh';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../lib/mvh/store';
 import type { MvhMilestoneDetail, MvhProfile } from '../../lib/mvh/types';
 import MvhOnboarding from './MvhOnboarding';
+import MvhShareSheet from './MvhShareSheet';
 import './mvh.css';
 
 const MILESTONE_TTL_MS = 5000;
@@ -35,6 +36,7 @@ export default function MvhHost() {
   const { snapshot, summary } = useMvh();
   const [suppressFirstRun] = useState(isE2ePage);
   const [editOpen, setEditOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; detail: MvhMilestoneDetail } | null>(
     null,
   );
@@ -98,6 +100,18 @@ export default function MvhHost() {
     setEditOpen(false);
   };
 
+  const closeShare = useCallback(() => setShareOpen(false), []);
+
+  const openShare = useCallback(() => {
+    if (toastTimer.current !== null) {
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+    }
+    setToast(null);
+    setEditOpen(false);
+    setShareOpen(true);
+  }, []);
+
   return (
     <>
       {firstRun || editOpen ? (
@@ -105,9 +119,12 @@ export default function MvhHost() {
           mode={firstRun ? 'first' : 'edit'}
           profile={profile}
           onClose={closeSheet}
+          onShare={firstRun ? undefined : openShare}
           onSave={(values) => void save(values)}
         />
       ) : null}
+
+      {shareOpen && snapshot.loaded ? <MvhShareSheet onClose={closeShare} /> : null}
 
       {toast ? (
         <div
@@ -133,6 +150,14 @@ export default function MvhHost() {
                 : t('mvh.targetMilestoneBody')}
             </p>
           </div>
+          <button
+            type="button"
+            className="mvh-toast__share"
+            data-mvh-share-open=""
+            onClick={openShare}
+          >
+            {t('mvh.shareAction')}
+          </button>
           <button
             type="button"
             className="mvh-toast__close"

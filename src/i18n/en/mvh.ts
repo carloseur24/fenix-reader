@@ -60,4 +60,84 @@ export const mvh = {
   'mvh.close': 'Dismiss',
 
   'mvh.localNote': 'Stored only on this device. No account needed.',
+
+  'mvh.shareAction': 'Share progress',
+
+  'mvh.shareTitle': 'Share today’s reading',
+
+  'mvh.shareBody':
+    'A story-ready card with today’s pages, your daily goal and your chain. Everything stays on this device until you share it.',
+
+  'mvh.sharePreviewAlt': 'Preview of your reading progress card',
+
+  'mvh.shareCaptionLabel': 'Caption',
+
+  'mvh.sharePrimary': 'Share card',
+
+  'mvh.shareDownload': 'Download PNG',
+
+  'mvh.shareCopyCaption': 'Copy caption',
+
+  'mvh.shareCopied': 'Caption copied.',
+
+  'mvh.shareDownloaded': 'Image downloaded.',
+
+  'mvh.shareShared': 'Card shared.',
+
+  'mvh.sharePreparing': 'Preparing card…',
+
+  'mvh.shareError': 'Could not create the card. Try downloading it instead.',
+
+  'mvh.shareCopyError': 'Could not copy the caption.',
+
+  'mvh.shareCardKicker': 'TODAY’S READING',
+
+  'mvh.shareCardMetricLabel': 'pages read · daily goal',
+
+  'mvh.shareCardGoalLineOne': 'Goal {target} page',
+
+  'mvh.shareCardGoalLineMany': 'Goal {target} pages',
+
+  'mvh.shareCardGoalMet': 'Daily goal reached',
+
+  'mvh.shareCardFloorMetOne': 'Floor protected · {floor} page',
+
+  'mvh.shareCardFloorMetMany': 'Floor protected · {floor} pages',
+
+  'mvh.shareCardFloorPendingOne': '{remaining} to floor of {floor} page',
+
+  'mvh.shareCardFloorPendingMany': '{remaining} to floor of {floor} pages',
+
+  'mvh.shareCardChainLabel': 'READING CHAIN',
+
+  'mvh.shareCardStreakOne': '{count}-day chain',
+
+  'mvh.shareCardStreakMany': '{count}-day chain',
+
+  'mvh.shareCardNoStreak': 'Start your chain today',
+
+  'mvh.shareCardBestOne': 'Best: {count} day',
+
+  'mvh.shareCardBestMany': 'Best: {count} days',
+
+  'mvh.shareCardTagline': 'Read more, every day.',
+
+  'mvh.shareCardDescription': 'Offline-first EPUB & PDF reader',
+
+  'mvh.shareCardCta': 'Open it free at',
+
+  'mvh.sharePageUnitOne': 'page',
+
+  'mvh.sharePageUnitMany': 'pages',
+
+  'mvh.shareCaptionGoalOne': 'of my {target}-page goal',
+
+  'mvh.shareCaptionGoalMany': 'of my {target}-page goal',
+
+  'mvh.shareCaptionStreakOne': ' · {count}-day chain',
+
+  'mvh.shareCaptionStreakMany': ' · {count}-day chain',
+
+  'mvh.shareCaption':
+    'Today I read {pages} {pageUnit} {goal}{streak} on fenixReader. Read with me: {url}',
 } as const;
