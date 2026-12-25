@@ -17,6 +17,8 @@ export const a11y = {
 
   'a11y.changeCover': 'Change cover for {title}',
 
+  'a11y.downloadBook': 'Download {title}',
+
   'a11y.themeOption': '{theme} theme',
 
   'a11y.pageNavigation': 'Page navigation',
