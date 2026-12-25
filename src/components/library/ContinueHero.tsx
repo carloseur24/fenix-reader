@@ -1,25 +1,35 @@
-import type { ShelfEntry } from '../../lib/storage';
+import { bookDownloadLabelKey, type ShelfEntry } from '../../lib/storage';
 import { useT } from '../../i18n';
 import CoverImage from './CoverImage';
 import { percentValue, progressLabel, readUrl, sourceDomain } from './format';
 
 interface ContinueHeroProps {
   entry: ShelfEntry;
+  /** True only for a Markdown book whose `source.md` was recovered. */
+  canEditMarkdown?: boolean;
   onDelete: (entry: ShelfEntry) => void;
   onEditCover: (entry: ShelfEntry) => void;
+  onDownload: (entry: ShelfEntry) => void;
 }
 
 /**
  * The most recent book, given the space it deserves: the shelf's job is to put
  * the reader back where they stopped in one click.
  */
-export default function ContinueHero({ entry, onDelete, onEditCover }: ContinueHeroProps) {
+export default function ContinueHero({
+  entry,
+  canEditMarkdown = false,
+  onDelete,
+  onEditCover,
+  onDownload,
+}: ContinueHeroProps) {
   const { t } = useT();
   const { book, percent, stats } = entry;
   const value = percentValue(percent);
   const isWeb = book.sourceFormat === 'web';
   const domain = isWeb ? sourceDomain(book.sourceUrl) : null;
   const finished = percent >= 0.995;
+  const downloadLabel = t(bookDownloadLabelKey(book, canEditMarkdown));
   const action = finished
     ? t('shelf.readAgain')
     : percent > 0
@@ -71,6 +81,13 @@ export default function ContinueHero({ entry, onDelete, onEditCover }: ContinueH
             <a className="lib-btn lib-btn--primary" href={readUrl(book.id)}>
               {action}
             </a>
+            <button
+              type="button"
+              className="lib-btn lib-btn--quiet"
+              onClick={() => onDownload(entry)}
+            >
+              {downloadLabel}
+            </button>
             <button
               type="button"
               className="lib-btn lib-btn--quiet"

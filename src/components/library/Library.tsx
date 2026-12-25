@@ -14,6 +14,7 @@ import {
 import {
   deleteBookCascade,
   describeError,
+  downloadBookSource,
   listShelf,
   readMarkdownSourceForEdit,
   withTimeout,
@@ -737,6 +738,21 @@ export default function Library() {
   /* Covers                                                            */
   /* ---------------------------------------------------------------- */
 
+  const downloadBook = useCallback(
+    async (entry: ShelfEntry) => {
+      let downloaded = false;
+      try {
+        downloaded = (await downloadBookSource(entry.book)) !== null;
+      } catch {
+        // Fall through to the same notice as an unavailable source.
+      }
+      if (!downloaded) {
+        pushNotice('error', t('shelf.downloadFailed', { title: entry.book.title }));
+      }
+    },
+    [pushNotice, t],
+  );
+
   const openCoverStudio = useCallback((entry: ShelfEntry) => {
     setCoverTarget(entry);
   }, []);
@@ -1190,7 +1206,13 @@ export default function Library() {
       ) : (
         <>
           {hero && !compareMode ? (
-            <ContinueHero entry={hero} onDelete={setPendingDelete} onEditCover={openCoverStudio} />
+            <ContinueHero
+              entry={hero}
+              canEditMarkdown={editableMarkdown.has(hero.book.id)}
+              onDelete={setPendingDelete}
+              onEditCover={openCoverStudio}
+              onDownload={downloadBook}
+            />
           ) : null}
 
           <section className="lib-shelf" aria-labelledby="lib-all-books">
@@ -1214,6 +1236,7 @@ export default function Library() {
                     canEditMarkdown={editableMarkdown.has(entry.book.id)}
                     onDelete={setPendingDelete}
                     onEditCover={openCoverStudio}
+                    onDownload={downloadBook}
                     compareMode={compareMode}
                     compareIndex={
                       compareEntries.findIndex(

@@ -1,4 +1,4 @@
-import type { ShelfEntry } from '../../lib/storage';
+import { bookDownloadLabelKey, type ShelfEntry } from '../../lib/storage';
 import { useT, type MessageKey } from '../../i18n';
 import { COMPARE_MAX_BOOKS } from '../../lib/compare/types';
 import CoverImage from './CoverImage';
@@ -10,6 +10,7 @@ interface BookCardProps {
   canEditMarkdown?: boolean;
   onDelete: (entry: ShelfEntry) => void;
   onEditCover: (entry: ShelfEntry) => void;
+  onDownload: (entry: ShelfEntry) => void;
   /** The shelf is choosing books for a comparison. */
   compareMode?: boolean;
   /** 1–3 when selected in the comparison, 0 when not. */
@@ -50,11 +51,42 @@ function CompareIcon() {
   );
 }
 
+/** The downward arrow used on the card's download action. */
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+      <path
+        d="M8 2.5v7.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="m5 7.2 3 3 3-3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 13h10"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export default function BookCard({
   entry,
   canEditMarkdown = false,
   onDelete,
   onEditCover,
+  onDownload,
   compareMode = false,
   compareIndex = 0,
   canCompare = false,
@@ -66,6 +98,7 @@ export default function BookCard({
   const { book, percent, stats } = entry;
   const value = percentValue(percent);
   const isWeb = book.sourceFormat === 'web';
+  const downloadLabel = t(bookDownloadLabelKey(book, canEditMarkdown));
   const domain = isWeb ? sourceDomain(book.sourceUrl) : null;
   const translationLanguage = book.translation?.targetLang?.trim().toUpperCase() || 'und';
   const selected = compareMode && compareIndex > 0;
@@ -165,6 +198,19 @@ export default function BookCard({
             <span aria-hidden="true">×</span>
           </button>
 
+          <button
+            type="button"
+            className="lib-card__download"
+            data-download-book={book.id}
+            onClick={() => onDownload(entry)}
+            aria-label={t('a11y.downloadBook', { title: book.title })}
+            title={downloadLabel}
+          >
+            <span className="lib-card__download-face" aria-hidden="true">
+              <DownloadIcon />
+            </span>
+          </button>
+
           {canCompare && onCompare ? (
             <button
               type="button"
@@ -218,12 +264,12 @@ export default function BookCard({
           {progressLabel(percent, stats?.words)}
         </p>
 
-        {!compareMode && onTranslate ? (
+        {!compareMode ? (
           <details className="lib-card__menu">
             <summary
               className="lib-card__menu-trigger"
               aria-label={t('translate.menuFor', { title: book.title })}
-              title={t('translate.action')}
+              title={t('translate.menuFor', { title: book.title })}
             >
               <span aria-hidden="true">⋯</span>
             </summary>
@@ -235,11 +281,25 @@ export default function BookCard({
                 onClick={(event) => {
                   const details = event.currentTarget.closest('details');
                   if (details instanceof HTMLDetailsElement) details.open = false;
-                  onTranslate?.(entry);
+                  onDownload(entry);
                 }}
               >
-                {t('translate.action')}
+                {downloadLabel}
               </button>
+              {onTranslate ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="lib-card__menu-item"
+                  onClick={(event) => {
+                    const details = event.currentTarget.closest('details');
+                    if (details instanceof HTMLDetailsElement) details.open = false;
+                    onTranslate(entry);
+                  }}
+                >
+                  {t('translate.action')}
+                </button>
+              ) : null}
             </div>
           </details>
         ) : null}

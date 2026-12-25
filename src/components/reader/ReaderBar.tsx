@@ -58,6 +58,8 @@ interface Props {
   mvh?: ReactNode;
   footExtra?: ReactNode;
   onSettings: () => void;
+  /** Extra overflow-menu action for formats with a source file to save. */
+  download?: { label: string; onDownload: () => void };
   classes: ReaderBarClasses;
   /**
    * Compare-pane chrome: no portal, no back link and no appearance trigger.
@@ -87,6 +89,7 @@ export default function ReaderBar({
   mvh,
   footExtra,
   onSettings,
+  download,
   classes,
   compact = false,
   dock = false,
@@ -236,7 +239,7 @@ export default function ReaderBar({
         aria-label={t('translate.menuFor', { title })}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        title={t('translate.action')}
+        title={t('translate.menuFor', { title })}
         onClick={toggleTranslationMenu}
       >
         <span aria-hidden="true">⋯</span>
@@ -257,6 +260,19 @@ export default function ReaderBar({
                 }
               }}
             >
+              {download ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tx-bar-menu__item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    download.onDownload();
+                  }}
+                >
+                  {download.label}
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"
