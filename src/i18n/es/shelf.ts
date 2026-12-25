@@ -227,6 +227,14 @@ export const shelf = {
 
   'shelf.removeFromLibrary': 'Quitar de la biblioteca',
 
+  'shelf.downloadMarkdown': 'Descargar Markdown',
+
+  'shelf.downloadEpub': 'Descargar EPUB',
+
+  'shelf.downloadPdf': 'Descargar PDF',
+
+  'shelf.downloadFailed': 'No se pudo descargar «{title}».',
+
   'shelf.storageLabel': 'Almacenamiento del navegador',
 
   'shelf.storagePersistent': 'El almacenamiento es persistente en este dispositivo.',
