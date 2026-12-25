@@ -275,6 +275,60 @@ test.describe('layout settings on desktop', () => {
     hasTouch: false,
   });
 
+  test('EPUB: continuous arrows scroll a measured slice, Page keys a page', async ({
+    page,
+  }) => {
+    const imported = await importViaHook(page, BOOK);
+    await openReader(page, String(imported.id));
+
+    await page.locator('.rr-epub__settings').click();
+    const panel = page.locator('.appearance__panel');
+    await panel.getByRole('button', { name: 'Continuous', exact: true }).click();
+    await panel.getByRole('button', { name: 'Close appearance settings' }).click();
+    await expect(page.locator('.rr-epub')).toHaveAttribute('data-flow', 'continuous');
+
+    const surface = page.locator('.rr-epub__viewer .epub-container');
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(120);
+
+    const height = await surface.evaluate((element) => element.clientHeight);
+    await surface.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    const arrowStep = await surface.evaluate((element) => element.scrollTop);
+    expect(arrowStep).toBeLessThan(height * 0.3);
+
+    // Keys pressed while focus is inside the book iframe still scroll the
+    // outer epub.js container instead of the inert section document.
+    await page.locator('.rr-epub__viewer iframe').first().click();
+    await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(arrowStep * 1.5);
+
+    await surface.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await page.keyboard.press('PageDown');
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(height * 0.5);
+
+    // Left/Right step through the location-map pages, like continuous PDF.
+    const pageInput = page.locator('#epub-page-input');
+    await expect(pageInput).toBeEnabled();
+    const beforePage = Number(await pageInput.inputValue());
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(async () => Number(await pageInput.inputValue()))
+      .toBeGreaterThan(beforePage);
+  });
+
   test('EPUB: the top-bar size control expands, edits and syncs with the panel', async ({
     page,
   }) => {

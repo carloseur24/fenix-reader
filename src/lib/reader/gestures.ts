@@ -141,3 +141,45 @@ export function pageTurnForKey(
   }
   return null;
 }
+
+/**
+ * Continuous reading scroll amounts, as a fraction of the visible height.
+ * Arrow keys move one comfortable slice; Page keys move almost a full
+ * viewport; Home/End jump to the ends. The vertical scroll container is
+ * outside the EPUB iframe, so the document cannot scroll it natively when the
+ * book has keyboard focus.
+ */
+export const ARROW_SCROLL_RATIO = 0.12;
+export const PAGE_SCROLL_RATIO = 0.85;
+export const MIN_SCROLL_STEP_PX = 48;
+
+export type ContinuousScrollCommand =
+  | { kind: 'scroll'; offset: number; behavior: ScrollBehavior }
+  | { kind: 'edge'; edge: 'start' | 'end' };
+
+export function continuousScrollForKey(
+  key: string,
+  viewportHeight: number,
+): ContinuousScrollCommand | null {
+  const height =
+    Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 0;
+  const arrowStep = Math.max(MIN_SCROLL_STEP_PX, height * ARROW_SCROLL_RATIO);
+  const pageStep = Math.max(MIN_SCROLL_STEP_PX, height * PAGE_SCROLL_RATIO);
+
+  switch (key) {
+    case 'ArrowDown':
+      return { kind: 'scroll', offset: arrowStep, behavior: 'auto' };
+    case 'ArrowUp':
+      return { kind: 'scroll', offset: -arrowStep, behavior: 'auto' };
+    case 'PageDown':
+      return { kind: 'scroll', offset: pageStep, behavior: 'smooth' };
+    case 'PageUp':
+      return { kind: 'scroll', offset: -pageStep, behavior: 'smooth' };
+    case 'Home':
+      return { kind: 'edge', edge: 'start' };
+    case 'End':
+      return { kind: 'edge', edge: 'end' };
+    default:
+      return null;
+  }
+}
