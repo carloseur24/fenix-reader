@@ -96,6 +96,7 @@ import type {
 import { loadEpubEngine } from '../../lib/epub/engine';
 import { bookDownloadLabelKey, downloadBookSource } from '../../lib/storage';
 import {
+  continuousScrollForKey,
   isContentsShortcut,
   isEditableTarget,
   isSwipeBlocker,
@@ -498,6 +499,33 @@ function resolveSpineIndex(book: EpubBook, href: string): number | null {
 
 
 /**
+ * The element epub.js scrolls in `scrolled-doc` flow. Keys pressed inside the
+ * book iframe only scroll the iframe document natively, not this outer
+ * container, so continuous navigation has to target it explicitly.
+ */
+function epubScrollSurface(viewer: HTMLElement | null): HTMLElement | null {
+  if (!viewer) return null;
+  const container = viewer.querySelector<HTMLElement>('.epub-container');
+  if (container) return container;
+  const first = viewer.firstElementChild;
+  return first instanceof HTMLElement ? first : null;
+}
+
+function applyContinuousScroll(surface: HTMLElement, key: string): boolean {
+  const command = continuousScrollForKey(key, surface.clientHeight);
+  if (!command) return false;
+  if (command.kind === 'edge') {
+    surface.scrollTo({
+      top: command.edge === 'start' ? 0 : surface.scrollHeight,
+      behavior: 'auto',
+    });
+    return true;
+  }
+  surface.scrollBy({ top: command.offset, behavior: command.behavior });
+  return true;
+}
+
+/**
  * Tell the browser which axis this surface owns before any finger lands.
  * Fixed horizontal pages use `pan-y`, so a sideways drag is a page turn;
  * fixed vertical pages use `pan-x`, so an up/down drag is. Continuous mode
@@ -830,6 +858,8 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
   const [percent, setPercent] = useState(0);
   /** 1-based page and total, derived from generated locations. Null until ready. */
   const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
+  /** Live page map for key handlers that stay registered across renders. */
+  const pagesRef = useRef<{ page: number; total: number } | null>(null);
   const [margin, setMargin] = useState<Appearance['margin']>(DEFAULT_APPEARANCE.margin);
   /** Reader text size, mirrored here to size the centred reading column. */
   const [textSize, setTextSize] = useState(DEFAULT_APPEARANCE.size);
@@ -916,12 +946,15 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       const total = locations.length() - 1;
       const index = locations.locationFromCfi(cfi);
       const page = Math.min(total, Math.max(1, index + 1));
+      const nextPages = { page, total };
+      pagesRef.current = nextPages;
       setPages((previous) =>
         previous && previous.page === page && previous.total === total
           ? previous
-          : { page, total },
+          : nextPages,
       );
     } else {
+      pagesRef.current = null;
       setPages(null);
     }
 
@@ -1383,6 +1416,27 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     [goTo],
   );
 
+  /**
+   * Continuous reading keys, shared by the outer document and the section
+   * iframe. Up/Down scroll a measured slice, PageUp/PageDown move a viewport,
+   * Home/End jump to the ends, and Left/Right step to the previous/next page
+   * in the location map (the same contract as continuous PDF reading).
+   */
+  const scrollContinuousByKey = useCallback(
+    (key: string): boolean => {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        const current = pagesRef.current;
+        if (!current) return false;
+        void goToPage(current.page + (key === 'ArrowRight' ? 1 : -1));
+        return true;
+      }
+      const surface = epubScrollSurface(viewerRef.current);
+      if (!surface) return false;
+      return applyContinuousScroll(surface, key);
+    },
+    [goToPage],
+  );
+
   const repaintPalette = useCallback(() => {
     const rendition = renditionRef.current;
     if (!rendition) return;
@@ -1693,6 +1747,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     setActiveHref(null);
     setActiveSpineIndex(null);
     setPercent(0);
+    pagesRef.current = null;
     setPages(null);
     setAtStart(false);
     setAtEnd(false);
@@ -1835,9 +1890,15 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
           return;
         }
         if (tocOpenRef.current) return;
-        // Page-turn keys follow the chosen axis. Continuous reading owns its
-        // own scrolling, so the arrows stay native there.
         const prefs = viewPrefsRef.current;
+        if (prefs.flow === 'continuous') {
+          if (scrollContinuousByKey(keyboard.key)) {
+            keyboard.preventDefault();
+            keyboard.stopPropagation();
+          }
+          return;
+        }
+        // Page-turn keys follow the chosen axis.
         const direction = pageTurnForKey(keyboard.key, prefs.flow, prefs.direction);
         if (!direction) return;
         keyboard.preventDefault();
@@ -2708,6 +2769,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     mvh,
     repaintPalette,
     schedulePersist,
+    scrollContinuousByKey,
     settleReadyWaiters,
     toggleToc,
     turn,
@@ -3067,6 +3129,10 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       }
       if (tocOpenRef.current) return;
       const prefs = viewPrefsRef.current;
+      if (prefs.flow === 'continuous') {
+        if (scrollContinuousByKey(event.key)) event.preventDefault();
+        return;
+      }
       const direction = pageTurnForKey(event.key, prefs.flow, prefs.direction);
       if (!direction) return;
       event.preventDefault();
@@ -3075,7 +3141,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [chrome, closeToc, toggleToc, turn]);
+  }, [chrome, closeToc, scrollContinuousByKey, toggleToc, turn]);
 
   /* ---------------------------------------------------------------- */
   /* Render                                                           */
