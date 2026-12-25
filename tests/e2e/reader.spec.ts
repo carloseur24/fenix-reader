@@ -4,6 +4,7 @@ import {
   bookFrame,
   goToSpinePage,
   idbAll,
+  idbPut,
   importViaHook,
   openReader,
   openReaderSettings,
@@ -228,6 +229,69 @@ test.describe('EPUB reading, resume and appearance', () => {
     await page.waitForFunction(() => Boolean(window.__rrReader));
     await expect(page.locator('.rr-epub__viewer iframe')).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => page.locator('.rr-bm').count(), { timeout: 15_000 }).toBe(1);
+  });
+
+  test('an old range-less bookmark recovers its underline and shows linked notes on hover', async ({
+    page,
+  }) => {
+    const imported = await importViaHook(page, BOOK);
+    const bookId = String(imported.id);
+    await openReader(page, bookId);
+
+    const iframe = page.locator('.rr-epub__viewer iframe');
+    await expect(iframe).toBeVisible({ timeout: 30_000 });
+    const frame = await (await iframe.elementHandle())!.contentFrame();
+    await frame!.waitForSelector('p');
+    await frame!.evaluate(() => {
+      const paragraph = document.querySelector('p');
+      const node = paragraph?.firstChild;
+      if (!node) throw new Error('no paragraph text');
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.setEnd(node, Math.min(25, node.textContent?.length ?? 0));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    const panel = page.locator('[data-selection-panel="true"]');
+    await expect(panel).toBeVisible({ timeout: 10_000 });
+    await panel.locator('[data-selection-action="bookmark"]').click();
+    await expect
+      .poll(async () => (await idbAll(page, 'bookmarks')).length, { timeout: 10_000 })
+      .toBe(1);
+
+    // Rewrite the saved row as an old bookmark (point CFI + excerpt, no
+    // cfiRange) and add a linked comment.
+    const saved = (await idbAll(page, 'bookmarks'))[0]!;
+    const originalRange = saved.cfiRange;
+    expect(typeof originalRange).toBe('string');
+    const legacy = { ...saved };
+    delete (legacy as Record<string, unknown>).cfiRange;
+    await idbPut(page, 'bookmarks', legacy);
+    await idbPut(page, 'notes', {
+      id: 'note_hover_test',
+      bookId,
+      body: 'My comment on this passage',
+      source: 'typed',
+      bookmarkIds: [String(saved.id)],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__rrReader));
+    await expect(page.locator('.rr-epub__viewer iframe')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => page.locator('.rr-bm').count(), { timeout: 15_000 }).toBe(1);
+    await expect
+      .poll(async () => (await idbAll(page, 'bookmarks'))[0]?.cfiRange)
+      .toBe(originalRange);
+
+    const box = await page.locator('.rr-bm').first().boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await expect(page.locator('.rr-epub__tip')).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('.rr-epub__tip')).toContainText('My comment on this passage');
   });
 
   test('typed note → reload → present with source typed', async ({ page }) => {
