@@ -120,7 +120,7 @@ export interface EpubRendition {
   themes: {
     default(rules: EpubThemeRules): void;
   };
-  resize(width: number, height: number): void;
+  resize(width: number, height: number, epubcfi?: string): void;
 }
 
 export interface EpubBook {
