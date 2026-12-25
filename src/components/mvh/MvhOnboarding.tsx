@@ -24,10 +24,17 @@ interface Props {
   mode: 'first' | 'edit';
   profile: MvhProfile;
   onClose: () => void;
+  onShare?: () => void;
   onSave: (values: Pick<MvhProfile, 'floorPages' | 'targetPages' | 'reminderWindow'>) => void;
 }
 
-export default function MvhOnboarding({ mode, profile, onClose, onSave }: Props) {
+export default function MvhOnboarding({
+  mode,
+  profile,
+  onClose,
+  onShare,
+  onSave,
+}: Props) {
   const { t } = useT();
   const titleId = useId();
   const bodyId = useId();
@@ -186,6 +193,17 @@ export default function MvhOnboarding({ mode, profile, onClose, onSave }: Props)
 
           <p className="mvh-sheet__note">{t('mvh.localNote')}</p>
           <div className="mvh-sheet__actions">
+            {onShare ? (
+              <button
+                type="button"
+                className="mvh-btn mvh-btn--ghost mvh-btn--share"
+                data-mvh-share-open=""
+                onClick={onShare}
+                disabled={busy}
+              >
+                {t('mvh.shareAction')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="mvh-btn mvh-btn--ghost"
