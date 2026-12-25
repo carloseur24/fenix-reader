@@ -55,6 +55,7 @@ import EmptyShelf from './EmptyShelf';
 import ImportConflictDialog from './ImportConflictDialog';
 import StoragePanel from './StoragePanel';
 import WebImportDialog from '../web/WebImportDialog';
+import MvhStatus from '../mvh/MvhStatus';
 import TranslationStudio from '../translation/TranslationStudio';
 import { formatBytes, readUrl } from './format';
 import './library.css';
@@ -979,6 +980,7 @@ export default function Library() {
           <h1 className="page-title">{t('shelf.title')}</h1>
           <p className="lib__count muted">{summary}</p>
         </div>
+        <MvhStatus className="lib__mvh" />
         {/* The empty state owns the "choose files" call to action. The URL
             import is always available, including on an empty shelf. */}
         <div className="lib__actions">
