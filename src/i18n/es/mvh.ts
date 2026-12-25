@@ -60,4 +60,84 @@ export const mvh = {
   'mvh.close': 'Cerrar',
 
   'mvh.localNote': 'Guardado solo en este dispositivo. No hace falta cuenta.',
+
+  'mvh.shareAction': 'Compartir progreso',
+
+  'mvh.shareTitle': 'Comparte la lectura de hoy',
+
+  'mvh.shareBody':
+    'Una tarjeta lista para historias con tus páginas de hoy, tu meta diaria y tu cadena. Todo se queda en este dispositivo hasta que lo compartas.',
+
+  'mvh.sharePreviewAlt': 'Vista previa de tu tarjeta de progreso lector',
+
+  'mvh.shareCaptionLabel': 'Texto para publicar',
+
+  'mvh.sharePrimary': 'Compartir tarjeta',
+
+  'mvh.shareDownload': 'Descargar PNG',
+
+  'mvh.shareCopyCaption': 'Copiar texto',
+
+  'mvh.shareCopied': 'Texto copiado.',
+
+  'mvh.shareDownloaded': 'Imagen descargada.',
+
+  'mvh.shareShared': 'Tarjeta compartida.',
+
+  'mvh.sharePreparing': 'Preparando tarjeta…',
+
+  'mvh.shareError': 'No se pudo crear la tarjeta. Prueba descargarla.',
+
+  'mvh.shareCopyError': 'No se pudo copiar el texto.',
+
+  'mvh.shareCardKicker': 'LECTURA DE HOY',
+
+  'mvh.shareCardMetricLabel': 'páginas leídas · meta diaria',
+
+  'mvh.shareCardGoalLineOne': 'Meta {target} página',
+
+  'mvh.shareCardGoalLineMany': 'Meta {target} páginas',
+
+  'mvh.shareCardGoalMet': 'Meta diaria cumplida',
+
+  'mvh.shareCardFloorMetOne': 'Piso protegido · {floor} página',
+
+  'mvh.shareCardFloorMetMany': 'Piso protegido · {floor} páginas',
+
+  'mvh.shareCardFloorPendingOne': 'Faltan {remaining} para el piso de {floor} página',
+
+  'mvh.shareCardFloorPendingMany': 'Faltan {remaining} para el piso de {floor} páginas',
+
+  'mvh.shareCardChainLabel': 'CADENA DE LECTURA',
+
+  'mvh.shareCardStreakOne': 'Cadena de {count} día',
+
+  'mvh.shareCardStreakMany': 'Cadena de {count} días',
+
+  'mvh.shareCardNoStreak': 'Empieza tu cadena hoy',
+
+  'mvh.shareCardBestOne': 'Mejor: {count} día',
+
+  'mvh.shareCardBestMany': 'Mejor: {count} días',
+
+  'mvh.shareCardTagline': 'Lee más, todos los días.',
+
+  'mvh.shareCardDescription': 'Lector EPUB y PDF sin conexión',
+
+  'mvh.shareCardCta': 'Ábrelo gratis en',
+
+  'mvh.sharePageUnitOne': 'página',
+
+  'mvh.sharePageUnitMany': 'páginas',
+
+  'mvh.shareCaptionGoalOne': 'de mi meta de {target} página',
+
+  'mvh.shareCaptionGoalMany': 'de mi meta de {target} páginas',
+
+  'mvh.shareCaptionStreakOne': ' · cadena de {count} día',
+
+  'mvh.shareCaptionStreakMany': ' · cadena de {count} días',
+
+  'mvh.shareCaption':
+    'Hoy leí {pages} {pageUnit} {goal}{streak} en fenixReader. Lee conmigo: {url}',
 } as const;
