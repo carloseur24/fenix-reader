@@ -48,6 +48,8 @@ import { setActiveSelection } from '../../lib/selection';
 import type { ReaderTocEntry } from '../../lib/reader/toc';
 import { onArtifactsChanged } from '../chat/bridge/events';
 import ReaderBar from '../reader/ReaderBar';
+import MvhStatus from '../mvh/MvhStatus';
+import { useMvhRecorder } from '../../lib/mvh';
 import ReaderLiveRegion from '../reader/ReaderLiveRegion';
 import ReaderPageNav from '../reader/ReaderPageNav';
 import ReaderTocDrawer from '../reader/ReaderTocDrawer';
@@ -340,6 +342,7 @@ export default function PdfReader({
   const downloadName = pdfFileName(book?.title ?? 'document');
   /** The stored record id, shared by selection events and the strip. */
   const activeBookId = book?.id || resolvedId;
+  const mvh = useMvhRecorder(activeBookId, 'pdf');
 
   /** The current section is the last outline row at or before the page. */
   const activeTocId = useMemo(() => {
@@ -663,12 +666,14 @@ export default function PdfReader({
     pageRef.current = page;
     if (performance.now() < silentPageUntilRef.current) {
       // A linked jump updates the view, not this book's stored progress.
+      if (phase === 'ready' && numPages > 0) mvh.jump(page / numPages, numPages);
       return;
     }
     if (phase === 'ready' && numPages > 0) {
       progressWriterRef.current?.schedule(page, numPages);
+      mvh.report(page / numPages, numPages);
     }
-  }, [page, phase, numPages]);
+  }, [page, phase, numPages, mvh]);
 
   /* ---------------------------------------------------------------- */
   /* Theme tracking (the no-flash script owns html[data-theme])        */
@@ -1564,6 +1569,7 @@ export default function PdfReader({
       ariaLabel={t('pdf.readerLabel', { title: chromeTitle })}
       toc={{ expanded: tocOpen, disabled: !ready, onOpen: () => setTocOpen(true) }}
       onSettings={openAppearance}
+      mvh={compact ? undefined : <MvhStatus />}
       scale={
         <ReadingScale
           label={t('appearance.zoom')}
