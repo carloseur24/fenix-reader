@@ -19,6 +19,7 @@ import { editor } from './editor';
 import { errors } from './errors';
 import { listen } from './listen';
 import { meta } from './meta';
+import { mvh } from './mvh';
 import { nav } from './nav';
 import { notes } from './notes';
 import { pdf } from './pdf';
@@ -48,6 +49,7 @@ export const es: Record<MessageKey, string> = {
   ...errors,
   ...listen,
   ...meta,
+  ...mvh,
   ...nav,
   ...notes,
   ...pdf,

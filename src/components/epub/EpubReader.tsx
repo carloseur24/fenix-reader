@@ -118,6 +118,8 @@ import {
   type ViewPrefs,
 } from '../../lib/reader/view-prefs';
 import ReaderTocDrawer from '../reader/ReaderTocDrawer';
+import MvhStatus from '../mvh/MvhStatus';
+import { useMvhRecorder } from '../../lib/mvh';
 import type { ReaderTocEntry } from '../../lib/reader/toc';
 import ReaderState from './ReaderState';
 import { ReaderProvider } from './reader-context';
@@ -761,6 +763,8 @@ async function readSectionText(section: EpubSection, book: EpubBook): Promise<st
 export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }: Props) {
   const { t } = useT();
   const compact = chrome === 'compact';
+  const mvh = useMvhRecorder(book.id, 'epub');
+  const mvhPercentRef = useRef(0);
   const displayTitle = book.title?.trim() || t('reader.untitled');
   const viewerRef = useRef<HTMLDivElement>(null);
   const renditionRef = useRef<EpubRendition | null>(null);
@@ -897,6 +901,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       locationsReadyRef.current ? (location.start.percentage ?? 0) : 0,
     );
 
+    mvhPercentRef.current = nextPercent;
     setChapterTitle((previous) => (previous === title ? previous : title));
     chapterLabelRef.current = title;
     setActiveHref(active?.href ?? null);
@@ -1033,9 +1038,10 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       // not the stored progress. The window also covers the second relocated
       // event some managers emit after a display settles.
       if (performance.now() < silentJumpUntilRef.current) return;
+      if (userMovedRef.current) mvh.report(mvhPercentRef.current);
       schedulePersist();
     },
-    [clearSpeechHighlightInView, schedulePersist, updateChrome],
+    [clearSpeechHighlightInView, mvh, schedulePersist, updateChrome],
   );
 
   const handleDisplayError = useCallback((payload: unknown) => {
@@ -1291,6 +1297,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       if (result === 'ok') {
         retryTargetRef.current = null;
         syncLocation(rendition);
+        mvh.jump(mvhPercentRef.current);
         return;
       }
       if (result === 'timeout') {
@@ -1307,7 +1314,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         });
       }
     },
-    [enablePersistence, syncLocation],
+    [enablePersistence, mvh, syncLocation],
   );
 
   const goToEntry = useCallback(
@@ -1322,6 +1329,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       if (direct === 'ok') {
         retryTargetRef.current = null;
         syncLocation(rendition);
+        mvh.jump(mvhPercentRef.current);
         return;
       }
       if (direct === 'timeout') {
@@ -1342,6 +1350,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         if (indexed === 'ok') {
           retryTargetRef.current = null;
           syncLocation(rendition);
+          mvh.jump(mvhPercentRef.current);
           return;
         }
       }
@@ -1352,7 +1361,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         retry: false,
       });
     },
-    [enablePersistence, syncLocation],
+    [enablePersistence, mvh, syncLocation],
   );
 
   /**
@@ -1980,7 +1989,10 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         // mode). Percentages should not stay at zero because of a cache miss.
         locationsReadyRef.current = true;
         const location = lastLocationRef.current;
-        if (location) updateChrome(location);
+        if (location) {
+          updateChrome(location);
+          mvh.observe(mvhPercentRef.current);
+        }
         // Persist the corrected percentage without adding another CFI write
         // while a deep link is still in charge.
         schedulePersist();
@@ -2561,6 +2573,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
         initializedRef.current = true;
         settleReadyWaiters();
+        mvh.observe(mvhPercentRef.current);
         setStatus('ready');
 
         // A pref changed while the book was opening is still in IDB. Start
@@ -2691,6 +2704,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     handleRelocated,
     handleSelected,
     handleUnannotate,
+    mvh,
     repaintPalette,
     schedulePersist,
     settleReadyWaiters,
@@ -3132,6 +3146,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       ariaLabel={t('reader.readingControls')}
       toc={{ expanded: tocOpen, disabled: status === 'opening', onOpen: openToc }}
       onSettings={openAppearance}
+      mvh={compact ? undefined : <MvhStatus />}
       scale={<EpubScale bookId={book.id} disabled={status === 'opening'} />}
       classes={{
         root: 'rr-epub__bar',

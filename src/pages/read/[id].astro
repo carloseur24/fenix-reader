@@ -7,6 +7,7 @@ import StudyRail from '../../components/study/StudyRail.tsx';
 import PlayerBar from '../../components/player/PlayerBar.tsx';
 import SpeechCaption from '../../components/player/SpeechCaption.tsx';
 import SelectionPanel from '../../components/selection/SelectionPanel.tsx';
+import MvhHost from '../../components/mvh/MvhHost.tsx';
 
 /**
  * Static output: a dynamic route is prerendered, so this file builds ONE HTML
@@ -58,6 +59,7 @@ const bookId = id === 'offline' ? '' : id;
     {/* The one selection entry point. It listens to `rr:selection` from both
         readers and floats over the stage without taking page flow. */}
     <SelectionPanel client:only="react" />
+    <MvhHost client:only="react" />
   </div>
 
   {/* One editor island for the whole reader route. It returns null unless the

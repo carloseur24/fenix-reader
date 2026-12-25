@@ -2,6 +2,7 @@
 import AppShell from '../layouts/AppShell.astro';
 import Library from '../components/library/Library.tsx';
 import PreferencesButton from '../components/preferences/PreferencesButton.tsx';
+import MvhHost from '../components/mvh/MvhHost.tsx';
 ---
 
 <AppShell titleKey="meta.shelfTitle" section="Shelf">
@@ -9,6 +10,7 @@ import PreferencesButton from '../components/preferences/PreferencesButton.tsx';
     <PreferencesButton client:only="react" />
   </Fragment>
   <Library client:only="react" />
+  <MvhHost client:only="react" />
 </AppShell>
 
 <style is:global>
