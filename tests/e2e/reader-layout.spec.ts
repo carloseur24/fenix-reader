@@ -329,6 +329,72 @@ test.describe('layout settings on desktop', () => {
       .toBeGreaterThan(beforePage);
   });
 
+  test('EPUB: a fullscreen focus bounce keeps the current page and scroll place', async ({
+    page,
+  }) => {
+    const imported = await importViaHook(page, BOOK);
+    await openReader(page, String(imported.id));
+    await page.locator('#epub-page-input').fill('2');
+    await page.locator('#epub-page-input').press('Enter');
+    await expect(page.locator('#epub-page-input')).toHaveValue('2');
+    const fixedCfi = await readerCfi(page);
+
+    const loseFocus = () =>
+      page.evaluate(() => {
+        Object.defineProperty(document, 'hasFocus', {
+          value: () => false,
+          configurable: true,
+        });
+      });
+    const regainFocus = () =>
+      page.evaluate(() => {
+        delete (document as unknown as Record<string, unknown>).hasFocus;
+        window.dispatchEvent(new Event('focus'));
+      });
+
+    // F11 fullscreen can bounce its client height while Alt+Tab or the Start
+    // menu holds focus. That transient size must not repaginate the book to
+    // the start of the chapter.
+    await loseFocus();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(400);
+    expect(await readerCfi(page)).toBe(fixedCfi);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(150);
+    await regainFocus();
+    await page.waitForTimeout(400);
+    expect(await readerCfi(page)).toBe(fixedCfi);
+    await expect(page.locator('#epub-page-input')).toHaveValue('2');
+
+    await page.locator('.rr-epub__settings').click();
+    const panel = page.locator('.appearance__panel');
+    await panel.getByRole('button', { name: 'Continuous', exact: true }).click();
+    await panel.getByRole('button', { name: 'Close appearance settings' }).click();
+    await expect(page.locator('.rr-epub')).toHaveAttribute('data-flow', 'continuous');
+    const surface = page.locator('.rr-epub__viewer .epub-container');
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(200);
+
+    await surface.evaluate((element) => {
+      element.scrollTop = 600;
+    });
+    await page.waitForTimeout(400);
+    const scrollCfi = await readerCfi(page);
+    const scrollTop = await surface.evaluate((element) => element.scrollTop);
+    expect(scrollTop).toBeGreaterThan(0);
+
+    await loseFocus();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(150);
+    await regainFocus();
+    await page.waitForTimeout(400);
+    expect(await readerCfi(page)).toBe(scrollCfi);
+    expect(await surface.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+  });
+
   test('EPUB: the top-bar size control expands, edits and syncs with the panel', async ({
     page,
   }) => {
