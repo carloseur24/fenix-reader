@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PINCH_STEP_RATIO,
+  continuousScrollForKey,
   isContentsShortcut,
   pageTurnForKey,
   pinchZoomStep,
@@ -85,9 +86,45 @@ describe('pageTurnForKey', () => {
     expect(pageTurnForKey('ArrowDown', 'fixed', 'vertical')).toBe('next');
   });
 
-  it('leaves continuous scrolling to the document', () => {
+  it('leaves continuous page turns to the document', () => {
     expect(pageTurnForKey('ArrowRight', 'continuous', 'horizontal')).toBeNull();
     expect(pageTurnForKey('PageDown', 'continuous', 'horizontal')).toBeNull();
+  });
+});
+
+describe('continuousScrollForKey', () => {
+  it('scrolls a measured slice with arrows and a viewport with Page keys', () => {
+    expect(continuousScrollForKey('ArrowDown', 1000)).toEqual({
+      kind: 'scroll',
+      offset: 120,
+      behavior: 'auto',
+    });
+    expect(continuousScrollForKey('ArrowUp', 1000)).toEqual({
+      kind: 'scroll',
+      offset: -120,
+      behavior: 'auto',
+    });
+    expect(continuousScrollForKey('PageDown', 1000)).toEqual({
+      kind: 'scroll',
+      offset: 850,
+      behavior: 'smooth',
+    });
+    expect(continuousScrollForKey('PageUp', 1000)).toEqual({
+      kind: 'scroll',
+      offset: -850,
+      behavior: 'smooth',
+    });
+  });
+
+  it('keeps a minimum step on a short viewport and maps Home/End', () => {
+    expect(continuousScrollForKey('ArrowDown', 100)).toEqual({
+      kind: 'scroll',
+      offset: 48,
+      behavior: 'auto',
+    });
+    expect(continuousScrollForKey('Home', 900)).toEqual({ kind: 'edge', edge: 'start' });
+    expect(continuousScrollForKey('End', 900)).toEqual({ kind: 'edge', edge: 'end' });
+    expect(continuousScrollForKey('ArrowLeft', 900)).toBeNull();
   });
 });
 
