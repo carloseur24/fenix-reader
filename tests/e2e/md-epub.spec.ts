@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import {
   bookByTitle,
@@ -135,6 +136,30 @@ test('imports Markdown as a normal EPUB and stores the generated file', async ({
   expect(stored.isBlob).toBe(true);
   expect(stored.type).toBe('application/epub+zip');
   expect(stored.size).toBeGreaterThan(0);
+});
+
+test('downloads the original Markdown from the shelf and reader', async ({ page }) => {
+  await importMarkdown(page, FIELD_NOTES);
+  const book = await bookByTitle(page, 'Field Notes');
+  const id = String(book.id);
+
+  const button = page.locator(`[data-download-book="${id}"]`);
+  await expect(button).toHaveAttribute('title', 'Download Markdown');
+  const shelfDownload = page.waitForEvent('download');
+  await button.click();
+  const fromShelf = await shelfDownload;
+  expect(fromShelf.suggestedFilename()).toBe('Field Notes.md');
+  expect(readFileSync(await fromShelf.path(), 'utf8')).toBe(FIELD_NOTES);
+
+  await openReader(page, id);
+  await page.locator('[data-reader-settings]').click();
+  await expect(page.locator('.tx-bar-menu__trigger')).toBeVisible();
+  await page.locator('.tx-bar-menu__trigger').click();
+  const readerDownload = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Download Markdown' }).click();
+  const fromReader = await readerDownload;
+  expect(fromReader.suggestedFilename()).toBe('Field Notes.md');
+  expect(readFileSync(await fromReader.path(), 'utf8')).toBe(FIELD_NOTES);
 });
 
 test('splits Markdown into the core chapter model with their content', async ({ page }) => {
