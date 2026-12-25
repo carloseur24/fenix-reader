@@ -26,7 +26,12 @@ import type {
 } from '../../lib/contracts';
 import { DEFAULT_APPEARANCE } from '../../lib/contracts';
 import { dispatchSelection } from '../../lib/artifacts/bridge';
-import { listBookmarks } from '../../lib/artifacts';
+import {
+  listBookmarks,
+  listNotes,
+  notesForBookmark,
+  saveBookmark,
+} from '../../lib/artifacts';
 import { onArtifactsChanged } from '../chat/bridge/events';
 import {
   extractSurroundingSentence,
@@ -113,6 +118,8 @@ import {
   type ViewPrefs,
 } from '../../lib/reader/view-prefs';
 import ReaderTocDrawer from '../reader/ReaderTocDrawer';
+import MvhStatus from '../mvh/MvhStatus';
+import { useMvhRecorder } from '../../lib/mvh';
 import type { ReaderTocEntry } from '../../lib/reader/toc';
 import ReaderState from './ReaderState';
 import { ReaderProvider } from './reader-context';
@@ -575,6 +582,124 @@ function rangeContext(range: Range | null, quote: string): string {
 }
 
 /**
+ * Find an old bookmark's excerpt in the rendered section and turn it into a
+ * text range. Bookmark rows saved before `cfiRange` existed only kept a point
+ * CFI + excerpt; the excerpt is the only way to restore their underline.
+ */
+function quoteRangeInDocument(doc: Document, excerpt: string): Range | null {
+  const quote = excerpt
+    .replace(/…$/u, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (!quote || !doc.body) return null;
+
+  const chars: string[] = [];
+  const nodes: Text[] = [];
+  const offsets: number[] = [];
+  const walker = doc.createTreeWalker(doc.body, 4);
+  let lastSpace = true;
+  let current = walker.nextNode();
+  while (current) {
+    const node = current as Text;
+    const parent = node.parentElement;
+    current = walker.nextNode();
+    if (!parent) continue;
+    try {
+      if (parent.closest('script, style, noscript')) continue;
+    } catch {
+      continue;
+    }
+    const value = node.data;
+    for (let index = 0; index < value.length; index += 1) {
+      const char = value[index]!;
+      if (char === '\u00ad' || /[\u200b-\u200d\u2060\ufeff]/u.test(char)) continue;
+      if (/\s/u.test(char)) {
+        if (lastSpace) continue;
+        chars.push(' ');
+        lastSpace = true;
+      } else {
+        chars.push(char);
+        lastSpace = false;
+      }
+      nodes.push(node);
+      offsets.push(index);
+    }
+  }
+
+  const text = chars.join('');
+  const start = text.indexOf(quote);
+  if (start < 0) return null;
+  const end = start + quote.length - 1;
+  const startNode = nodes[start];
+  const endNode = nodes[end];
+  if (!startNode || !endNode) return null;
+  const range = doc.createRange();
+  range.setStart(startNode, offsets[start]!);
+  range.setEnd(endNode, offsets[end]! + 1);
+  return range;
+}
+
+/**
+ * Best-effort range recovery for an old bookmark: match the excerpt inside
+ * the rendered section that owns the bookmark's point CFI. A page bookmark's
+ * chapter excerpt does not intersect its stored point, so it stays unmarked.
+ */
+function deriveBookmarkRange(
+  rendition: EpubRendition,
+  bookmark: Bookmark,
+): string | null {
+  if (!bookmark.cfi || !bookmark.excerpt) return null;
+  let matches: Array<{ contents: EpubContents; doc: Document; match: Range }> = [];
+  for (const contents of rendition.getContents()) {
+    const doc = contents.document;
+    if (!doc || typeof contents.cfiFromRange !== 'function') continue;
+    const match = quoteRangeInDocument(doc, bookmark.excerpt);
+    if (match) matches.push({ contents, doc, match });
+  }
+  if (matches.length === 0) return null;
+
+  // Only the section whose point CFI resolves to the excerpt's block may be
+  // underlined. This keeps an old page bookmark (whose excerpt comes from the
+  // chapter start) unmarked when that point is elsewhere in the chapter.
+  let chosen: { contents: EpubContents; doc: Document; match: Range } | null = null;
+  for (const candidate of matches) {
+    let point: Range | null = null;
+    try {
+      point = candidate.contents.range
+        ? (candidate.contents.range(bookmark.cfi) ?? null)
+        : null;
+    } catch {
+      point = null;
+    }
+    if (!point) continue;
+    const startNode = point.startContainer;
+    const startEl =
+      startNode.nodeType === 1 ? (startNode as Element) : startNode.parentElement;
+    if (!startEl || startEl === candidate.doc.body || startEl === candidate.doc.documentElement) {
+      continue;
+    }
+    const pointBlock = startEl.closest(CONTEXT_BLOCKS) ?? startEl;
+    const matchParent = candidate.match.startContainer.parentElement;
+    const matchBlock = matchParent?.closest(CONTEXT_BLOCKS) ?? matchParent;
+    if (
+      pointBlock === matchBlock ||
+      pointBlock.contains(candidate.match.startContainer) ||
+      (matchBlock !== null && matchBlock !== undefined && matchBlock.contains(startNode))
+    ) {
+      chosen = candidate;
+      break;
+    }
+  }
+  if (!chosen) return null;
+  try {
+    const cfi = chosen.contents.cfiFromRange!(chosen.match);
+    return typeof cfi === 'string' && isEpubCfi(cfi) ? cfi.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Viewport geometry for the action panel. A range inside the EPUB iframe is
  * relative to that iframe, so add the frame's own offset before handing it out.
  */
@@ -638,6 +763,8 @@ async function readSectionText(section: EpubSection, book: EpubBook): Promise<st
 export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }: Props) {
   const { t } = useT();
   const compact = chrome === 'compact';
+  const mvh = useMvhRecorder(book.id, 'epub');
+  const mvhPercentRef = useRef(0);
   const displayTitle = book.title?.trim() || t('reader.untitled');
   const viewerRef = useRef<HTMLDivElement>(null);
   const renditionRef = useRef<EpubRendition | null>(null);
@@ -647,7 +774,16 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
   const chapterLabelRef = useRef('');
   const annotationRangesRef = useRef<Map<string, string>>(new Map());
   const bookmarkRangesRef = useRef<Map<string, string>>(new Map());
+  const bookmarkCommentsRef = useRef<Map<string, string[]>>(new Map());
+  const bookmarkPersistTriedRef = useRef<Set<string>>(new Set());
+  const bookmarkPendingRef = useRef(false);
   const syncBookmarksRef = useRef<() => void>(() => {});
+  const [bookmarkTip, setBookmarkTip] = useState<{
+    id: string;
+    text: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const lastLocationRef = useRef<EpubLocation | null>(null);
   const locationsReadyRef = useRef(false);
   const positionCfiRef = useRef<string | null>(null);
@@ -765,6 +901,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       locationsReadyRef.current ? (location.start.percentage ?? 0) : 0,
     );
 
+    mvhPercentRef.current = nextPercent;
     setChapterTitle((previous) => (previous === title ? previous : title));
     chapterLabelRef.current = title;
     setActiveHref(active?.href ?? null);
@@ -901,9 +1038,10 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       // not the stored progress. The window also covers the second relocated
       // event some managers emit after a display settles.
       if (performance.now() < silentJumpUntilRef.current) return;
+      if (userMovedRef.current) mvh.report(mvhPercentRef.current);
       schedulePersist();
     },
-    [clearSpeechHighlightInView, schedulePersist, updateChrome],
+    [clearSpeechHighlightInView, mvh, schedulePersist, updateChrome],
   );
 
   const handleDisplayError = useCallback((payload: unknown) => {
@@ -1159,6 +1297,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       if (result === 'ok') {
         retryTargetRef.current = null;
         syncLocation(rendition);
+        mvh.jump(mvhPercentRef.current);
         return;
       }
       if (result === 'timeout') {
@@ -1175,7 +1314,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         });
       }
     },
-    [enablePersistence, syncLocation],
+    [enablePersistence, mvh, syncLocation],
   );
 
   const goToEntry = useCallback(
@@ -1190,6 +1329,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       if (direct === 'ok') {
         retryTargetRef.current = null;
         syncLocation(rendition);
+        mvh.jump(mvhPercentRef.current);
         return;
       }
       if (direct === 'timeout') {
@@ -1210,6 +1350,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         if (indexed === 'ok') {
           retryTargetRef.current = null;
           syncLocation(rendition);
+          mvh.jump(mvhPercentRef.current);
           return;
         }
       }
@@ -1220,7 +1361,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         retry: false,
       });
     },
-    [enablePersistence, syncLocation],
+    [enablePersistence, mvh, syncLocation],
   );
 
   /**
@@ -1774,6 +1915,53 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         snapFrameBack();
       };
 
+      // Hover over a bookmark underline: the marks pane sits above the iframe
+      // with pointer-events none, so hit-test the iframe's mouse coordinates
+      // against the parent-document `<g class="rr-bm">` boxes.
+      const onHoverMove = (event: Event): void => {
+        const move = event as MouseEvent;
+        const frame = frameElement();
+        const viewer = viewerRef.current;
+        if (!frame || !viewer) return;
+        const frameRect = frame.getBoundingClientRect();
+        const x = move.clientX + frameRect.left;
+        const y = move.clientY + frameRect.top;
+        let found: Element | null = null;
+        for (const mark of Array.from(viewer.querySelectorAll('.rr-bm'))) {
+          const rect = mark.getBoundingClientRect();
+          if (
+            rect.width > 0 &&
+            x >= rect.left &&
+            x <= rect.right &&
+            y >= rect.top &&
+            y <= rect.bottom
+          ) {
+            found = mark;
+            break;
+          }
+        }
+        if (!found) {
+          setBookmarkTip((previous) => (previous ? null : previous));
+          return;
+        }
+        const id = found.getAttribute('data-id');
+        const comments = id ? bookmarkCommentsRef.current.get(id) : undefined;
+        if (!id || !comments || comments.length === 0) {
+          setBookmarkTip((previous) => (previous ? null : previous));
+          return;
+        }
+        const rect = found.getBoundingClientRect();
+        setBookmarkTip({
+          id,
+          text: comments.join('\n\n'),
+          x: rect.left + rect.width / 2,
+          y: rect.bottom + 8,
+        });
+      };
+      const onHoverLeave = (): void => setBookmarkTip(null);
+      doc.addEventListener('mousemove', onHoverMove, { passive: true });
+      doc.addEventListener('mouseleave', onHoverLeave);
+
       doc.addEventListener('keydown', onKeyDown, true);
       // Pointer events, not touch-only: this also works in desktop touch
       // emulation and leaves mouse drags alone via the primary-button guard.
@@ -1801,7 +1989,10 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         // mode). Percentages should not stay at zero because of a cache miss.
         locationsReadyRef.current = true;
         const location = lastLocationRef.current;
-        if (location) updateChrome(location);
+        if (location) {
+          updateChrome(location);
+          mvh.observe(mvhPercentRef.current);
+        }
         // Persist the corrected percentage without adding another CFI write
         // while a deep link is still in charge.
         schedulePersist();
@@ -2053,6 +2244,9 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             } catch {
               // A rendition torn down mid-render has no contents to mark.
             }
+            // An old bookmark can only recover its range once its section is
+            // rendered; retry while any row still lacks a mark.
+            if (bookmarkPendingRef.current) syncBookmarksRef.current();
           });
           created.hooks.content.register((contents: EpubContents) => {
             // Third pass, on the document epub.js actually rendered. The
@@ -2379,6 +2573,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
         initializedRef.current = true;
         settleReadyWaiters();
+        mvh.observe(mvhPercentRef.current);
         setStatus('ready');
 
         // A pref changed while the book was opening is still in IDB. Start
@@ -2509,6 +2704,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     handleRelocated,
     handleSelected,
     handleUnannotate,
+    mvh,
     repaintPalette,
     schedulePersist,
     settleReadyWaiters,
@@ -2523,8 +2719,9 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
   /**
    * Stored bookmarks with a CFI range are underlined for the life of the
-   * book. Point/page bookmarks have no range and paint nothing. The canonical
-   * list is IndexedDB; `rr:artifacts-changed` reloads after create/delete.
+   * book. Old rows without a range get a best-effort range recovered from
+   * their excerpt and persisted. Point/page bookmarks stay unmarked. Hovering
+   * an underline shows the notes linked to that bookmark, if any.
    */
   useEffect(() => {
     if (chrome !== 'full') return undefined;
@@ -2536,8 +2733,9 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       const rendition = renditionRef.current;
       if (!rendition?.annotations?.underline) return;
       const currentToken = ++token;
-      void listBookmarks(book.id)
-        .then((rows) => {
+      void Promise.all([listBookmarks(book.id), listNotes(book.id)])
+        .then(([bookmarkRows, notes]) => {
+          const rows = bookmarkRows as Bookmark[];
           if (
             cancelled ||
             currentToken !== token ||
@@ -2546,10 +2744,37 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             return;
           }
           const desired = new Map<string, string>();
-          for (const row of rows as Bookmark[]) {
-            const range = typeof row.cfiRange === 'string' ? row.cfiRange.trim() : '';
+          const comments = new Map<string, string[]>();
+          let pendingDerive = false;
+
+          for (const row of rows) {
+            let range = typeof row.cfiRange === 'string' ? row.cfiRange.trim() : '';
+            if (!range) {
+              const derived = deriveBookmarkRange(rendition, row);
+              if (derived) {
+                range = derived;
+                if (!bookmarkPersistTriedRef.current.has(row.id)) {
+                  bookmarkPersistTriedRef.current.add(row.id);
+                  void saveBookmark({ ...row, cfiRange: derived }).catch(() => {
+                    // Session mark still works; a later load retries.
+                  });
+                }
+              }
+            }
             if (row.id && range && isEpubCfi(range)) desired.set(row.id, range);
+            if (row.id && !row.cfiRange && row.cfi && row.excerpt && !desired.has(row.id)) {
+              pendingDerive = true;
+            }
+            if (row.id) {
+              const bodies = notesForBookmark(notes, row.id)
+                .map((note) => note.body.trim())
+                .filter(Boolean);
+              if (bodies.length > 0) comments.set(row.id, bodies);
+            }
           }
+          bookmarkPendingRef.current = pendingDerive;
+          bookmarkCommentsRef.current = comments;
+
           for (const [id, cfi] of bookmarkRangesRef.current) {
             if (desired.get(id) === cfi) continue;
             try {
@@ -2580,7 +2805,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
     const unsubscribe = onArtifactsChanged((detail) => {
       if (detail.bookId && detail.bookId !== book.id) return;
-      if (detail.kind && detail.kind !== 'bookmark') return;
+      // Bookmark changes repaint the marks; note changes refresh hover comments.
       sync();
     });
 
@@ -2921,6 +3146,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
       ariaLabel={t('reader.readingControls')}
       toc={{ expanded: tocOpen, disabled: status === 'opening', onOpen: openToc }}
       onSettings={openAppearance}
+      mvh={compact ? undefined : <MvhStatus />}
       scale={<EpubScale bookId={book.id} disabled={status === 'opening'} />}
       classes={{
         root: 'rr-epub__bar',
@@ -3072,6 +3298,16 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             </button>
           ) : null}
         </div>
+
+        {bookmarkTip ? (
+          <div
+            className="rr-epub__tip"
+            role="tooltip"
+            style={{ left: `${bookmarkTip.x}px`, top: `${bookmarkTip.y}px` }}
+          >
+            {bookmarkTip.text}
+          </div>
+        ) : null}
 
         {compact ? null : <ReaderLiveRegion announcement={announcement} />}
 

@@ -18,6 +18,10 @@ export interface EpubContents {
   /** epub.js Contents is an EventEmitter; `linkClicked` marks a user turn. */
   on?(event: string, listener: (...args: unknown[]) => void): void;
   off?(event: string, listener: (...args: unknown[]) => void): void;
+  /** Available on epub.js Contents; used to rebuild an old bookmark range. */
+  cfiFromRange?(range: Range, ignoreClass?: string): string;
+  /** Resolve a point CFI inside this section's document, when it is loaded. */
+  range?(cfi: string, ignoreClass?: string): Range | undefined;
 }
 
 export interface EpubNavItem {
