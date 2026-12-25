@@ -293,6 +293,8 @@ const SAVED_PAGE_TIMEOUT_MS = 15000;
 const RETRY_DISPLAY_TIMEOUT_MS = 12000;
 /** A display into a box that never materialised gets one short attempt. */
 const ZERO_BOX_DISPLAY_TIMEOUT_MS = 4000;
+/** Time for epub.js to build the resized views before re-anchoring the CFI. */
+const RESIZE_REANCHOR_DELAY_MS = 120;
 
 /**
  * A rebuilt Markdown book has a preserved percentage but no CFI (Phase 1
@@ -350,6 +352,13 @@ function viewerBox(viewer: HTMLElement): ViewerBox | null {
   const width = viewer.clientWidth;
   const height = viewer.clientHeight;
   return width >= MIN_VIEWER_BOX && height >= MIN_VIEWER_BOX ? { width, height } : null;
+}
+
+/** Measured frame box for epub.js sizing, allowing any positive size. */
+function renderFrame(viewer: HTMLElement): ViewerBox | null {
+  const width = viewer.clientWidth;
+  const height = viewer.clientHeight;
+  return width > 0 && height > 0 ? { width, height } : null;
 }
 
 /**
@@ -1437,6 +1446,22 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     [goToPage],
   );
 
+  /**
+   * The CFI a live resize must re-anchor to. epub.js clears its views on
+   * resize and otherwise falls back to `location.start`, which can land on the
+   * start of the current spine section. Passing the reader's exact position to
+   * `rendition.resize()` keeps the page under the reader when the window
+   * changes size (including a fullscreen focus loss/return).
+   */
+  const currentLayoutCfi = useCallback(
+    (): string | undefined =>
+      lastLocationRef.current?.start.cfi ??
+      positionCfiRef.current ??
+      renditionRef.current?.location?.start.cfi ??
+      undefined,
+    [],
+  );
+
   const repaintPalette = useCallback(() => {
     const rendition = renditionRef.current;
     if (!rendition) return;
@@ -1485,7 +1510,7 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         if (!marginChanged) {
           const viewer = viewerRef.current;
           if (viewer && viewer.clientWidth > 0 && viewer.clientHeight > 0) {
-            rendition.resize(viewer.clientWidth, viewer.clientHeight);
+            rendition.resize(viewer.clientWidth, viewer.clientHeight, currentLayoutCfi());
           }
         }
       } catch {
@@ -1509,13 +1534,17 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
         if (!current || !currentViewer) return;
         if (currentViewer.clientWidth <= 0 || currentViewer.clientHeight <= 0) return;
         try {
-          current.resize(currentViewer.clientWidth, currentViewer.clientHeight);
+          current.resize(
+            currentViewer.clientWidth,
+            currentViewer.clientHeight,
+            currentLayoutCfi(),
+          );
         } catch {
           // A resize during teardown is not an error worth surfacing.
         }
       });
     }
-  }, [repaintPalette]);
+  }, [currentLayoutCfi, repaintPalette]);
 
   /**
    * A compact pane exists only inside a compare session, and compare uses one
@@ -1568,11 +1597,15 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
 
     laidOutMarginRef.current = margin;
     try {
-      rendition.resize(viewer.clientWidth, viewer.clientHeight);
+      rendition.resize(
+        viewer.clientWidth,
+        viewer.clientHeight,
+        currentLayoutCfi(),
+      );
     } catch {
       // A resize during teardown is not an error worth surfacing.
     }
-  }, [margin]);
+  }, [currentLayoutCfi, margin]);
 
   const getLocation = useCallback((): ReaderLocation => {
     const cfi =
@@ -2278,12 +2311,17 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
             element: Element,
             options: Record<string, unknown>,
           ) => EpubRendition;
+          const rendered = renderFrame(viewer);
           // Keep `this` = opened: epub.js's Rendition constructor reads
           // `book.spine`, so an unbound function reference loses the book.
+          // Numeric sizes also stop epub.js attaching its own bare `window`
+          // resize listener, which clears the views and re-displays without a
+          // CFI (resetting the reader to the start of the chapter). The
+          // ResizeObserver below owns resizing and passes the exact anchor.
           const created = renderTo.call(opened, viewer, {
             flow: flowOption,
-            width: '100%',
-            height: '100%',
+            width: rendered?.width ?? '100%',
+            height: rendered?.height ?? '100%',
             spread: spreadOption,
             // The iframe sandbox is `allow-same-origin` only. NEVER set
             // allowScriptedContent: allow-scripts + allow-same-origin would
@@ -2969,28 +3007,86 @@ export default function EpubReader({ book, chrome = 'full', dockBar, onRemove }:
     if (!element || typeof ResizeObserver === 'undefined') return;
 
     let frame = 0;
-    const observer = new ResizeObserver(() => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const rendition = renditionRef.current;
-        if (!rendition) return;
-        const width = element.clientWidth;
-        const height = element.clientHeight;
-        if (width <= 0 || height <= 0) return;
-        try {
-          rendition.resize(width, height);
-        } catch {
-          // A resize during teardown is not an error worth surfacing.
+    let reanchorTimer = 0;
+
+    const applyResize = (): void => {
+      frame = 0;
+      const rendition = renditionRef.current;
+      if (!rendition) return;
+
+      // F11 fullscreen loses its height while Alt+Tab or the Start menu takes
+      // focus. Rebuilding the views for that temporary size repaginates the
+      // book and resets it to the start of the chapter. Wait for the window to
+      // be focused again, then reconcile only a real size change.
+      if (!document.hasFocus() || document.visibilityState === 'hidden') return;
+
+      const width = element.clientWidth;
+      const height = element.clientHeight;
+      if (width <= 0 || height <= 0) return;
+
+      // The epub.js container records the numeric size the rendition was last
+      // built at as inline pixels. Equal means there is nothing to relayout;
+      // this also keeps a blur→focus bounce from re-displaying the section for
+      // no reason. Use the style box, not clientWidth: in continuous mode a
+      // vertical scrollbar shrinks clientWidth even when the layout matches.
+      const surface = epubScrollSurface(element);
+      if (surface) {
+        const builtWidth = Number.parseFloat(surface.style.width);
+        const builtHeight = Number.parseFloat(surface.style.height);
+        if (
+          Number.isFinite(builtWidth) &&
+          Number.isFinite(builtHeight) &&
+          Math.round(builtWidth) === Math.round(width) &&
+          Math.round(builtHeight) === Math.round(height)
+        ) {
+          return;
         }
-      });
-    });
+      }
+
+      const anchor = currentLayoutCfi();
+      try {
+        rendition.resize(width, height, anchor);
+      } catch {
+        // A resize during teardown is not an error worth surfacing.
+        return;
+      }
+
+      if (!anchor) return;
+      if (reanchorTimer) window.clearTimeout(reanchorTimer);
+      const targetRendition = rendition;
+      const targetAnchor = anchor;
+      reanchorTimer = window.setTimeout(() => {
+        reanchorTimer = 0;
+        if (renditionRef.current !== targetRendition) return;
+        // epub.js clears its views on resize and its first re-display against
+        // fresh views can land at the section start. Once the resized view
+        // exists, display the exact anchor once more to keep the place.
+        void targetRendition.display(targetAnchor).catch(() => {});
+      }, RESIZE_REANCHOR_DELAY_MS);
+    };
+
+    const scheduleResize = (): void => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(applyResize);
+    };
+
+    const observer = new ResizeObserver(scheduleResize);
     observer.observe(element);
+
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') scheduleResize();
+    };
+    window.addEventListener('focus', scheduleResize);
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
+      if (reanchorTimer) window.clearTimeout(reanchorTimer);
+      window.removeEventListener('focus', scheduleResize);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [currentLayoutCfi]);
 
   // Swipe on the stage itself (the margins around the rendition iframe). The
   // same gesture rule is bound inside each section document in bindInput;
